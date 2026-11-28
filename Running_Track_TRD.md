@@ -1,0 +1,509 @@
+# Running Track – Technical Requirements Document (TRD)
+
+| | |
+|---|---|
+| **Versi** | 1.0 |
+| **Tanggal** | 28 November 2026 |
+| **Status** | Final Pra-Development |
+| **Dokumen Terkait** | [Running_Track_PRD.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_PRD.md), [Running_Track_UIUX_Document.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_UIUX_Document.md), [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html) |
+
+---
+
+## Daftar Isi
+1. [Arsitektur Sistem & Tech Stack](#1-arsitektur-sistem--tech-stack)
+2. [Integrasi Data & Ingestion Pipeline](#2-integrasi-data--ingestion-pipeline)
+3. [Spesifikasi Metrics Engine](#3-spesifikasi-metrics-engine)
+4. [Spesifikasi Rule-Based Impact & Verdict Engine](#4-spesifikasi-rule-based-impact--verdict-engine)
+5. [Spesifikasi Plan, Training Block & Auto-Shift Engine](#5-spesifikasi-plan-training-block--auto-shift-engine)
+6. [Skema Database PostgreSQL & Object Storage](#6-skema-database-postgresql--object-storage)
+7. [Kontrak REST API (`/api/v1`)](#7-kontrak-rest-api-apiv1)
+8. [Arsitektur Mobile Flutter (Fase 1) & Web Vue 3 (Fase 2)](#8-arsitektur-mobile-flutter-fase-1--web-vue-3-fase-2)
+9. [Keamanan, Privasi & Kepatuhan Data Kesehatan](#9-keamanan-privasi--kepatuhan-data-kesehatan)
+10. [Infrastruktur, Hosting Bertahap & Strategi Testing](#10-infrastruktur-hosting-bertahap--strategi-testing)
+11. [Rencana Milestone Implementasi Fase 1 (MVP Android)](#11-rencana-milestone-implementasi-fase-1-mvp-android)
+
+---
+
+## 1. Arsitektur Sistem & Tech Stack
+
+Sistem mengusung arsitektur **Thin Clients + Backend Modular Monolith** sehingga seluruh logika domain olahraga (*Metrics Engine*, *Impact Engine*, *Plan Engine*) berada di satu codebase TypeScript terpusat. Klien Mobile (Flutter) maupun Web Fase 2 (Vue 3) mengonsumsi kontrak REST API OpenAPI 3.1 yang sama tanpa menduplikasi rumus perhitungan.
+
+```mermaid
+flowchart TB
+  subgraph Watch["Ekosistem Smartwatch"]
+    W["Huawei Watch Fit 4"] -->|"BLE Otomatis"| HH["Huawei Health App"]
+    HH -->|"Health Service Kit Webhook"| INT["Intervals.icu Cloud"]
+    FILE["Ekspor Manual (.FIT / .TCX / .GPX / .ZIP)"]
+  end
+
+  subgraph BE["Backend Modular Monolith (NestJS + Fastify + TypeScript)"]
+    ING["Module: Ingestion & DataProvider"]
+    MET["Module: Metrics Engine (Pure TS)"]
+    IMP["Module: Impact & Verdict Engine"]
+    PLN["Module: Plan & Auto-Shift Engine"]
+    API["REST API + OpenAPI 3.1 + Auth"]
+    ING --> MET --> IMP --> PLN
+    API <--> ING & MET & IMP & PLN
+  end
+
+  subgraph Data["Data & Storage Layer"]
+    DB[("PostgreSQL (Neon Free -> VPS)")]
+    R2[("Cloudflare R2 (Gzipped Streams)")]
+  end
+
+  subgraph Clients["Aplikasi Klien"]
+    MOB["Fase 1: Mobile App (Flutter + Drift SQLite)"]
+    WEB["Fase 2: Web Companion (Vue 3 + ECharts + MapLibre)"]
+  end
+
+  INT -->|"REST API & Webhook"| ING
+  FILE -->|"Multipart Upload"| ING
+  ING <--> R2
+  BE <--> DB
+  API <-->|"HTTPS JSON"| MOB
+  API <-->|"HTTPS JSON"| WEB
+```
+
+### 1.1 Ringkasan Tech Stack
+
+| Layer | Teknologi Pilihan | Justifikasi Teknis |
+|---|---|---|
+| **Mobile App (Fase 1)** | **Flutter (Dart)** | Kompilasi AOT ARM + renderer Impeller 60–120fps untuk grafik custom, satu codebase siap Android (utama: Samsung S25 FE) & iOS (Fase 1.5). |
+| **State & Cache Mobile** | **Riverpod + Drift (SQLite)** | DI & reactive state bersih; Drift memberi offline cache terketik (*type-safe*) agar cold launch instan (< 300 ms). |
+| **Grafik & Peta Mobile** | **`CustomPainter` (Canvas) + `maplibre_gl`** | Kontrol piksel penuh untuk grafik Pace+HR+Elevasi dengan *scrubber* 60–120fps tersinkron ke marker peta & `HapticFeedback`. |
+| **Web App (Fase 2)** | **Vue 3 + TypeScript + Vite + Apache ECharts + MapLibre GL JS** | HTML/DOM asli untuk tabel padat ala Intervals.icu, zoom/brush grafik resolusi penuh, 1 bahasa TS dengan backend. |
+| **Backend Framework** | **NestJS (Fastify adapter) + TypeScript** | Modular Monolith teruji (pola Module/DI mirip Angular), performa HTTP tinggi via Fastify, `@nestjs/swagger` untuk OpenAPI 3.1 auto-codegen. |
+| **ORM & Validasi** | **Drizzle ORM + Zod** | Schema SQL eksplisit, performa query ringan tanpa overhead berat (penting untuk RAM kecil Tier 1), migrasi SQL bersih. |
+| **Database Utama** | **PostgreSQL 16** | Mendukung relasi ketat (`training_blocks`, `planned_sessions`) sekaligus kolom `JSONB` untuk `zone_seconds` dan `impact_analysis`. |
+| **Stream Storage** | **Cloudflare R2** | Penyimpanan time-series mentah per detik terkompresi gzip (`~30–60 KB/lari`), gratis hingga 10 GB dan \$0 biaya egress. |
+
+### 1.2 Struktur Repository yang Disarankan
+
+```text
+running-track/
+├── backend/                  # NestJS Modular Monolith (TypeScript)
+│   ├── src/
+│   │   ├── modules/
+│   │   │   ├── auth/         # Email/Pass, Google Sign-In, JWT & Refresh
+│   │   │   ├── integrations/ # DataProvider adapters (Intervals, FileImport)
+│   │   │   ├── metrics/      # Pure TS: Zone, GAP, rTSS, CTL/ATL, HR Drift, PB
+│   │   │   ├── impact/       # Pure TS: Rule-based Verdict & factors "Kenapa?"
+│   │   │   ├── plan/         # Block generator, Auto-match, Auto-shift & Undo
+│   │   │   ├── activities/   # CRUD aktivitas, stream R2, LTTB downsampling
+│   │   │   ├── wellness/     # Daily CTL/ATL/TSB, Recovery Time, Readiness
+│   │   │   └── gear/         # Sepatu (odometer) & pakaian
+│   │   └── common/           # Enkripsi AES-256-GCM, OpenAPI, guards, logging
+│   ├── drizzle/              # Migrasi SQL & schema definisi tabel
+│   └── Dockerfile            # Portabel untuk Tier 1 (Fly/Railway) & Tier 2 (VPS)
+├── mobile/                   # Flutter App (Fase 1 Android)
+│   ├── lib/
+│   │   ├── core/             # ThemeData (style_tile tokens), Dio client, Drift DB
+│   │   ├── generated/        # Dart API client hasil codegen OpenAPI
+│   │   └── features/         # onboarding, home, activity_detail, plan, performance, profile
+├── web/                      # Vue 3 + Vite + ECharts (Fase 2)
+└── docs/                     # PRD, TRD, UI/UX, Style Tile
+```
+
+---
+
+## 2. Integrasi Data & Ingestion Pipeline
+
+### 2.1 Pola Adapter `DataProvider`
+
+Seluruh sumber data eksternal dibungkus di balik antarmuka `DataProvider` agar sistem tidak terikat mati pada satu vendor:
+
+```typescript
+export interface RawActivityPayload {
+  externalId: string;
+  source: 'intervals_icu' | 'file_import' | 'health_connect' | 'huawei_direct';
+  startedAt: Date;
+  elapsedSec: number;
+  movingSec: number;
+  distanceM: number;
+  elevationGainM?: number;
+  sportType: 'Run' | 'TrailRun' | 'VirtualRun' | 'Other';
+  hasHeartRate: boolean;
+  laps: RawLap[];
+  streams: RawStreams; // time[], latlng[], altitude[], velocity[], heartrate[], cadence[]
+}
+
+export interface DataProvider {
+  readonly providerName: string;
+  fetchActivities(userId: string, range: { oldest: string; newest: string }): Promise<RawActivityPayload[]>;
+  fetchWellness(userId: string, range: { oldest: string; newest: string }): Promise<RawWellnessDay[]>;
+  verifyWebhook?(headers: Record<string, string>, rawBody: Buffer): boolean;
+}
+```
+
+**Implementasi Aktif MVP:**
+1. **`IntervalsProvider`:**
+   - **Autentikasi:** Mendukung `Personal API Key` (`Authorization: Basic base64("API_KEY:" + key)`) untuk MVP Fase 1 dan `OAuth 2.0 Bearer` untuk Fase 1.5+.
+   - **Endpoint yang Dikonsumsi (`https://intervals.icu/api/v1`):**
+     - `GET /athlete/{id}/activities?oldest=YYYY-MM-DD&newest=YYYY-MM-DD` (daftar ringkasan + deteksi sumber aktivitas).
+     - `GET /activity/{activityId}/streams` (stream per detik: `time`, `latlng`, `altitude`, `velocity_smooth`, `heartrate`, `cadence`).
+     - `GET /athlete/{id}/wellness?oldest=YYYY-MM-DD&newest=YYYY-MM-DD` (`restingHR`, `sleepSecs`, `sleepScore`, `vo2max`, `hrv` opsional).
+   - **Penanganan Pembatasan Strava:** Bila payload aktivitas dari Intervals.icu bertanda sumber `STRAVA` (atau ditolak/kosong akibat API Terms Strava), provider menandai catatan sinkron dengan status `STRAVA_RESTRICTED` sehingga UI memunculkan panduan agar pengguna menautkan **Huawei Health langsung ke Intervals.icu**.
+   - **Rate-Limit Guard:** Exponential backoff untuk respons HTTP `429` dengan batas permintaan paralel maksimal 3 stream/detik saat impor riwayat.
+2. **`FileImportProvider`:**
+   - Mendukung upload `.fit` (`@garmin/fitsdk`), `.tcx` (XML parser), `.gpx` (XML parser), serta arsip `.zip` berisi ratusan file ekspor lama (> 1 tahun batas API Huawei).
+3. **Hook Masa Depan (Belum Diaktifkan di MVP):**
+   - `HealthConnectProvider` (membaca aktivitas lokal dari Android Health Connect bila pengguna memakai JoyoFit).
+   - `HuaweiHealthKitProvider` (jalur langsung `health-api.cloud.huawei.com` bila suatu saat mendaftar akun Huawei Enterprise).
+
+### 2.2 Deduplikasi & Pipeline Sinkronisasi
+
+- **Aturan Deduplikasi:**
+  1. Kecocokan eksak pada pasangan unik `(user_id, external_source, external_id)`.
+  2. Kecocokan *fuzzy* lintas sumber (mis. file `.fit` manual yang ternyata sudah masuk lewat Intervals.icu): jika selisih `abs(started_at_a - started_at_b) <= 60 detik` **dan** `abs(distance_a - distance_b) / distance_a <= 0.02`, aktivitas dianggap sama dan di-skip (atau diperkaya stream-nya jika yang lama tidak punya HR/GPS).
+- **Impor Riwayat Massal Saat Onboarding:**
+  - Dipecah per batch **30 hari** / maksimal **20 aktivitas** per pemrosesan dan dicatat di tabel `sync_jobs` (`total_found`, `processed_count`, `status`) agar tidak melebihi batas memori container Tier 1 (256–512 MB RAM) maupun memicu timeout HTTP.
+- **Alur Sinkronisasi Pasca-Lari:**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Watch Fit 4 & Huawei Health
+  participant INT as Intervals.icu
+  participant BE as NestJS Backend
+  participant R2 as Cloudflare R2 & PostgreSQL
+  participant APP as Flutter App
+
+  W->>INT: Sync selesai lari via Health Service Kit
+  INT->>BE: POST /api/v1/webhooks/intervals - event ACTIVITY_UPLOADED
+  BE-->>INT: 200 OK setelah validasi secret header
+  BE->>INT: GET activity detail, streams, & wellness hari ini
+  BE->>BE: Normalisasi 1 dtk, Metrics Engine, Impact & Plan Auto-Match
+  BE->>R2: Simpan stream gzip ke R2 & ringkasan ke PostgreSQL
+
+  Note over APP,BE: Tanpa FCM di MVP - sync otomatis saat app dibuka atau pull-to-refresh
+  APP->>BE: GET /api/v1/home/summary & delta sync
+  BE-->>APP: 4 tile + tile mode + aktivitas terbaru + verdict dampak
+```
+
+---
+
+## 3. Spesifikasi Metrics Engine
+
+Seluruh modul di `backend/src/modules/metrics` ditulis sebagai **fungsi murni TypeScript** tanpa ketergantungan database/network agar dapat diuji 100% dengan unit test deterministik.
+
+### 3.1 Normalisasi Stream Huawei & Kompresi
+
+Jam Huawei umumnya merekam GPS/kecepatan setiap 1 detik tetapi **HR setiap ~5 detik**. Pipeline normalisasi memproses stream mentah dengan urutan berikut:
+1. **Validasi Grid Waktu `time[]`:** Buat grid 1 detik berurutan selama segmen aktif (`0..elapsedSec`).
+2. **Deteksi Auto-Pause:** Segmen dengan kecepatan `< 0.5 m/s` (`~33:20 /km`) ditandai sebagai non-moving sehingga tidak merusak rata-rata pace & HR drift.
+3. **Interpolasi Linear HR:** Isi celah HR 5-detik ke grid 1-detik secara linear. Jika terjadi jeda sinyal (*gap*) `> 30 detik`, biarkan nilai menjadi `null` (jangan diinterpolasi agar tidak memalsukan grafik).
+4. **Smoothing Pace:** Terapkan *rolling median window* 5 detik lalu *Exponential Moving Average* ($\alpha = 0.25$) pada `velocity_smooth` untuk meredam lonjakan GPS di tikungan/gedung tinggi.
+5. **Penyimpanan Resolusi Penuh & Downsampling:**
+   - **Full resolution (1 detik):** Simpan dalam format columnar JSON terkompresi gzip (`streams/{userId}/{activityId}.json.gz`) ke Cloudflare R2 (~30–60 KB per lari 1 jam).
+   - **Mobile payload:** Jalankan algoritma **LTTB (Largest-Triangle-Three-Buckets)** pada stream `pace`, `hr`, dan `altitude` untuk menurunkan jumlah titik ke **450 titik** (~20 KB JSON) sebelum dikirim ke Flutter.
+
+### 3.2 Empat Model Zona (5 Zona Standar `Z1`–`Z5`)
+
+Pace selalu menjadi penentu **zona utama**; HR menjadi pendamping. Jika pengguna mengubah model/threshold di Profil, seluruh metrik zona & load dihitung ulang.
+
+1. **`% Threshold Pace` (Default):** Berbasis kecepatan ambang laktat ($v_T = 1000 / \text{threshold\_pace\_sec}$ dalam m/s):
+   - `Z1` (Santai sekali): $< 78\% \, v_T$
+   - `Z2` (Santai / Easy): $78\% - 87\% \, v_T$
+   - `Z3` (Sedang / Tempo): $87\% - 95\% \, v_T$
+   - `Z4` (Threshold): $95\% - 103\% \, v_T$
+   - `Z5` (VO2max / Sangat keras): $> 103\% \, v_T$
+2. **`Daniels / VDOT`:** Dari input waktu race atau threshold, hitung `VDOT` melalui persamaan Daniels–Gilbert lalu petakan zona ke pace E (`Z1`–`Z2`), M (`Z3`), T (`Z4`), dan I/R (`Z5`).
+3. **`Event-based`:** Konversi waktu target event (5K/10K/HM/FM) menjadi kecepatan ekuivalen 10K/threshold menggunakan rumus Riegel:
+   $$T_2 = T_1 \times \left(\frac{D_2}{D_1}\right)^{1.06}$$
+   lalu turunkan ambang `Z1`–`Z5` berdasarkan persentase kecepatan ekuivalen tersebut.
+4. **`HR Zones`:** Basis `% LTHR` (Friel: Z1 `<85%`, Z2 `85–89%`, Z3 `90–94%`, Z4 `95–99%`, Z5 `≥100% LTHR`) atau Karvonen `% HRR` memakai `HRmax` & `Resting HR`. Jika lari tidak memiliki data HR, sistem otomatis fallback ke zona pace dan menandai `is_estimated = true`.
+
+### 3.3 Rumus Metrik Utama
+
+- **GAP (Grade Adjusted Pace) & NGP (Normalized Graded Pace):**
+  Hitung gradien $g_t = \Delta \text{elev}_t / \Delta \text{dist}_t$ (dibatasi pada rentang $-0.45 \le g \le 0.45$ dan di-smooth agar noise elevasi GPS tidak memicu spike). Terapkan polinomial biaya energi **Minetti** (2002):
+  $$C(g) = 155.4 g^5 - 30.4 g^4 - 43.3 g^3 + 46.3 g^2 + 19.5 g + 3.6$$
+  Faktor penyesuaian pace pada gradien $g$ adalah $f(g) = C(g) / C(0)$, dengan $C(0) = 3.6$. Kecepatan terkompensasi: $v_{\text{GAP}, t} = v_t \times f(g_t)$. **NGP** dihitung menggunakan rata-rata *4th-power* (mirip Normalized Power) atas *rolling average 30 detik* kecepatan GAP.
+
+- **Training Load (`rTSS` Utama & `hrTSS` Pendamping):**
+  - **rTSS (berbasis pace):**
+    $$\text{IF}_{\text{pace}} = \frac{\text{NGP}}{v_T}, \qquad \text{rTSS} = \frac{t_{\text{moving}} \times \text{NGP} \times \text{IF}_{\text{pace}}}{v_T \times 3600} \times 100 = \frac{t_{\text{moving}}}{36} \times \text{IF}_{\text{pace}}^2$$
+  - **hrTSS / Banister TRIMP (pendamping, bila ada HR):**
+    $$\text{TRIMP} = \sum_{t} \frac{1}{60} \cdot \Delta\text{HR}_r(t) \cdot 0.64 \, e^{k \cdot \Delta\text{HR}_r(t)}, \quad \Delta\text{HR}_r = \frac{\text{HR}_t - \text{RHR}}{\text{HR}_{\max} - \text{RHR}}$$
+    dengan $k = 1.92$ (pria) / $1.67$ (wanita/default netral $1.80$ jika belum diset), lalu dinormalisasi ke skala 100 pada 1 jam `LTHR`.
+  - **Fallback Tanpa HR:** Gunakan `rTSS` murni dan set `is_estimated = true` (UI wajib menampilkan chip `Perkiraan`).
+
+- **Kurva Fitness (`CTL`), Fatigue (`ATL`), dan Form (`TSB`):**
+  Dihitung harian (termasuk hari istirahat dengan $\text{Load}_d = 0$):
+  $$\text{CTL}_d = \text{CTL}_{d-1} + \frac{\text{Load}_d - \text{CTL}_{d-1}}{42}, \qquad \text{ATL}_d = \text{ATL}_{d-1} + \frac{\text{Load}_d - \text{ATL}_{d-1}}{7}, \qquad \text{TSB}_d = \text{CTL}_{d-1} - \text{ATL}_{d-1}$$
+
+- **HR Drift / Aerobic Decoupling (`%`) & Efficiency Factor (`EF`):**
+  Hanya dihitung jika durasi moving $\ge 25$ menit dan data HR valid $\ge 90\%$ durasi. Abaikan 10 menit pertama (pemanasan), bagi sisa durasi menjadi paruh pertama ($P_1$) dan paruh kedua ($P_2$):
+  $$\text{EF}_k = \frac{\text{NGP}_k \text{ (m/menit)}}{\text{AvgHR}_k \text{ (bpm)}}, \qquad \text{HR Drift (\%)} = \frac{\text{EF}_1 - \text{EF}_2}{\text{EF}_1} \times 100$$
+  Untuk grafik *"Pace pada HR sama"* di tab `Performa`, catat nilai `EF` keseluruhan hanya untuk lari aerobik (`Z2–Z3` dominan, durasi $\ge 30$ menit).
+
+- **Deteksi Personal Best (PB):**
+  Saat aktivitas baru masuk, jalankan *two-pointer sliding window* di atas stream `distance` dan `time` resolusi 1 detik untuk mencari waktu tempuh tercepat pada bucket `1000 m`, `5000 m`, `10000 m`, `21097.5 m`, dan `42195 m`. Jika lebih cepat dari rekor aktif pengguna, update tabel `personal_bests` dan tandai `pb_badges[]` pada aktivitas tersebut.
+
+- **Recovery Time (Jam):**
+  Dihitung sesaat setelah aktivitas selesai:
+  $$\text{BaseHours} = \min\left(72,\; 6 + 0.35 \times \text{Load} + 0.25 \times t_{\text{Z4+Z5 (mnt)}} + \max(0,\; (\text{HRDrift} - 5) \times 1.5)\right)$$
+  Jika tersedia `SleepScore` hari berikutnya ($\ge 80$: kurangi sisa jam 10%; $< 60$: tambah sisa jam 15%), lalu nilai meluruh linear 1 jam per jam berlalu hingga menyentuh `0`.
+
+- **Readiness Score (`0–100`):**
+  - Komponen Form (`TSB`): $S_{\text{TSB}} = \text{clamp}(50 + \text{TSB} \times 1.6,\; 0,\; 100)$ (bobot **40%**).
+  - Komponen Tidur: $S_{\text{Sleep}} = \text{SleepScore}$ (bobot **30%**).
+  - Komponen Resting HR: hitung selisih $\Delta\text{RHR} = \text{RHR}_{\text{hari ini}} - \text{median RHR}_{14\text{ hari}}$; $S_{\text{RHR}} = \text{clamp}(85 - \Delta\text{RHR} \times 6,\; 0,\; 100)$ (bobot **30%**).
+  - **Redistribusi Bobot Jika Wellness Kosong:** Jika Sleep atau RHR belum masuk dari Huawei Health, bobot dialihkan proporsional ke `TSB` + penalti `RecoveryTime > 24 jam`.
+  - **Kategori Status:** `Optimal` ($\ge 75$), `Cukup` (`50–74`), `Perlu pulih` (`< 50`).
+
+---
+
+## 4. Spesifikasi Rule-Based Impact & Verdict Engine
+
+Engine ini berjalan tepat setelah Metrics Engine dan menghasilkan JSON `impact_analysis` yang disimpan permanen di kolom `activities.impact_analysis` (dan ikut dihitung ulang jika pengguna mengganti Zone Model).
+
+### 4.1 Penentuan Level Dampak
+Menghitung **Impact Score** dari 3 sinyal utama: `Load` absolut sesi, rasio beban relatif `LoadRatio = Load / max(ATL, 25)`, dan proporsi durasi intensitas tinggi (`Z4 + Z5`).
+
+| Level Dampak | Token Warna (`style_tile.html`) | Kriteria Aturan (Rule Threshold) |
+|---|---|---|
+| **Ringan** | `--z2` (`#5EEAD4` / `#14B8A6`) | `Load < 45` dan `LoadRatio < 0.85` dan `t_Z4+Z5 < 10 mnt` |
+| **Sedang** | `--z3` (`#FDE047` / `#CA8A04`) | `Load 45–84` atau `LoadRatio 0.85–1.25` atau `t_Z4+Z5 10–25 mnt` |
+| **Berat** | `--z4` (`#FB923C` / `#EA580C`) | `Load 85–129` atau `LoadRatio 1.25–1.60` atau `t_Z4+Z5 > 25 mnt` |
+| **Sangat Berat** | `--z5` (`#F87171` / `#DC2626`) | `Load ≥ 130` atau `LoadRatio > 1.60` (termasuk race atau long run berat dengan HR Drift > 8%) |
+
+### 4.2 Penentuan Verdict Sesi (Mode `Training`)
+- **`Sesuai rencana`:** Aktivitas tertaut ke sesi rencana, jarak/durasi dalam toleransi $\pm 15\%$ target, dan waktu di zona target $\ge 80\%$ target sesi.
+- **`Lebih keras dari target`:** Waktu di zona di atas target melebihi $+20\%$ **atau** `Load > 1.25 × planned_load` **atau** `HR Drift > 7%` pada sesi Easy.
+- **`Di bawah target`:** Durasi/jarak $< 80\%$ target **atau** waktu di zona target $< 75\%$ target.
+- **`Tambahan`:** Aktivitas terjadi di luar jadwal sesi, pada Mode `Free`/`Jeda`, atau merupakan lari kedua/ketiga pada hari yang sudah tertaut sesi utama.
+
+### 4.3 Kontrak Payload JSON `impact_analysis`
+
+```json
+{
+  "level": "sedang",
+  "level_label": "Dampak sedang",
+  "verdict": "on_plan",
+  "verdict_label": "Sesuai rencana",
+  "headline": "Threshold tercapai",
+  "summary": "28 menit di zona threshold dari target 30 menit. HR drift +3.1%, stabil.",
+  "recovery_hours": 24,
+  "is_estimated": false,
+  "drift_annotation": {
+    "detected": true,
+    "km_mark": 6.1,
+    "note": "drift mulai km 6"
+  },
+  "factors": [
+    {
+      "metric": "Waktu di Z4 (Threshold)",
+      "actual": "28 mnt",
+      "threshold": "Target 30 mnt (±15%)",
+      "status": "pass"
+    },
+    {
+      "metric": "Training Load",
+      "actual": "64 rTSS",
+      "threshold": "1.15× rata-rata beban harian (ATL 55)",
+      "status": "moderate"
+    },
+    {
+      "metric": "HR Drift",
+      "actual": "+3.1%",
+      "threshold": "Ambang stabil < 5%",
+      "status": "good"
+    }
+  ]
+}
+```
+
+---
+
+## 5. Spesifikasi Plan, Training Block & Auto-Shift Engine
+
+### 5.1 Generator Training Block (6 Metodologi)
+Block dibagi ke dalam 4 fase berurutan sesuai sisa minggu menuju `race_date`: **Base (~30%) → Build (~35%) → Peak (~20%) → Taper (1–2 minggu)**, lalu otomatis memicu fase **Recovery (7 hari)** setelah tanggal race.
+
+| Metodologi | Proporsi Intensitas Mingguan | Guardrail & Karakteristik |
+|---|---|---|
+| **Threshold** *(Default)* | ~75% Easy (`Z1–Z2`), ~20% Threshold (`Z4`), ~5% (`Z5`/strides) | Fokus menaikkan kecepatan ambang laktat dengan beban pemulihan moderat; cocok untuk 3–5x lari/minggu. |
+| **Polarized (80/20)** | ~80% Easy (`Z1–Z2`), < 5% (`Z3`), ~15–20% High (`Z4–Z5`) | Menghindari *grey zone* (`Z3`); menjaga lari mudah tetap sangat santai. |
+| **Pyramidal** | ~75% `Z1–Z2`, ~15% `Z3`, ~10% `Z4–Z5` | Transisi gradual antar zona; ideal untuk pelari Half/Full Marathon. |
+| **Norwegian** | ~75% `Z1–Z2`, ~25% terkontrol di `Z4` (termasuk opsi *double-threshold* bila hari latihan $\ge 5$) | **Safety Guard Wajib:** Jika volume mingguan awal `< 50 km/minggu` atau `CTL < 40`, backend mengembalikan flag `requires_risk_confirmation = true` dan mobile wajib menampilkan dialog peringatan risiko overtraining sebelum melanjutkan. |
+| **Daniels / VDOT** | Distribusi fase berurutan (E/R → I → T/M) berbasis tabel VDOT | Setiap sesi menyertakan target pace persis dari VDOT user (`E`, `M`, `T`, `I`, `R`). |
+| **Base-building** | ~90% `Z1–Z2` + ~10% strides ringan | Meningkatkan volume aerobik dasar sebelum masuk blok intensitas tinggi. |
+
+**Aturan Keamanan Beban Global (Hard Constraints):**
+1. Kenaikan total durasi/jarak mingguan dibatasi maksimal **+10%** dibanding minggu sebelumnya.
+2. Setiap **3–4 minggu**, generator wajib menyisipkan 1 minggu *deload/cutback* (penurunan volume **20–25%**).
+3. Dilarang menempatkan 2 sesi *quality* (`Threshold`, `Interval`, `Long Run`) pada dua hari berturut-turut.
+
+### 5.2 Algoritma Auto-Match & Aturan 2 Lari/Hari
+Saat aktivitas `Run` baru tersimpan pada tanggal $D$:
+1. Ambil seluruh `planned_sessions` yang berstatus `scheduled` pada tanggal $D$ (atau $\pm 0$ hari pada mode `Training`).
+2. Jika tidak ada sesi rencana atau mode bukan `Training`, tandai aktivitas sebagai `extra` (`Tambahan`).
+3. Jika sudah ada aktivitas lain yang tertaut pada sesi tanggal $D$, hitung ulang skor kecocokan semua kandidat aktivitas di tanggal $D$:
+   $$\text{MatchScore} = 0.50 \cdot \text{DistanceFit} + 0.30 \cdot \text{DurationFit} + 0.20 \cdot \text{ZoneFit}$$
+   Aktivitas dengan `MatchScore` tertinggi menjadi `linked_activity_id`, sedangkan aktivitas lainnya otomatis berstatus `extra` (`Tambahan`) dengan `impact_analysis.verdict = "extra"`.
+
+### 5.3 Hari Kosong, Auto-Shift & Mekanisme Undo
+- **Deteksi Hari Kosong:** Cron harian (dijalankan pukul `04:00 WIB`) mencari sesi berstatus `scheduled` dengan `scheduled_date < hari_ini` tanpa aktivitas tertaut, lalu mengubah statusnya menjadi `needs_confirmation` (memicu prompt *"Skip atau belum tercatat?"* di tab `Plan`).
+- **Algoritma Auto-Shift:** Jika pengguna memilih untuk menggeser sesi terlewat (atau memindahkan sesi *quality* yang terlewat ke hari tersedia berikutnya):
+  1. Simpan kondisi seluruh `planned_sessions` aktif saat ini sebagai snapshot JSON ke tabel `plan_revisions`.
+  2. Cari slot hari kosong/Easy terdekat ke depan yang tidak melanggar aturan *no back-to-back quality sessions*. Geser sesi *quality* ke slot tersebut, ubah sesi sebelumnya menjadi `shifted`, dan sesuaikan target minggu berjalan agar beban tidak melonjak.
+  3. Kembalikan `revision_id` ke mobile agar banner **"Rencana digeser · Batalkan"** tampil seketika.
+- **Undo 1 Klik:** Memanggil `POST /api/v1/plan/revisions/:id/undo` memulihkan `planned_sessions` dari snapshot dalam satu transaksi database.
+
+---
+
+## 6. Skema Database PostgreSQL & Object Storage
+
+### 6.1 Diagram Relasi Entitas (ERD)
+
+```mermaid
+erDiagram
+  users ||--o{ user_integrations : "has"
+  users ||--|| user_training_settings : "configures"
+  users ||--o{ activities : "logs"
+  users ||--o{ daily_wellness : "tracks"
+  users ||--o{ training_blocks : "owns"
+  users ||--o{ gears : "owns"
+  users ||--o{ sync_jobs : "runs"
+
+  activities ||--o{ activity_laps : "contains"
+  activities ||--o{ personal_bests : "sets"
+  activities }o--o{ gears : "uses via activity_gears"
+
+  training_blocks ||--o{ planned_sessions : "schedules"
+  training_blocks ||--o{ plan_revisions : "snapshots"
+  training_blocks ||--o{ pause_periods : "freezes"
+  planned_sessions |o--o| activities : "links"
+```
+
+### 6.2 Definisi Tabel Inti PostgreSQL
+
+| Tabel | Kolom Kunci & Tipe Data | Catatan & Index Penting |
+|---|---|---|
+| `users` | `id (uuid PK)`, `email (unique)`, `password_hash (nullable)`, `google_sub (unique nullable)`, `name`, `created_at` | Mendukung login Email/Password maupun Google Sign-In. |
+| `user_integrations` | `id (uuid PK)`, `user_id (FK)`, `provider ('intervals_icu')`, `athlete_id`, `auth_mode ('api_key' / 'oauth2')`, `encrypted_credentials (text)`, `webhook_secret`, `last_sync_at`, `status` | `encrypted_credentials` dienkripsi `AES-256-GCM`. Unique `(user_id, provider)`. |
+| `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | Perubahan nilai zona memicu recalculation job. |
+| `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
+| `activity_laps` | `id (uuid PK)`, `activity_id (FK)`, `lap_index`, `distance_m`, `duration_sec`, `avg_pace_sec`, `avg_hr`, `elev_gain_m`, `avg_cadence` | Index `(activity_id, lap_index)`. |
+| `personal_bests` | `id (uuid PK)`, `user_id (FK)`, `distance_bucket ('1k'/'5k'/'10k'/'hm'/'fm')`, `activity_id (FK)`, `elapsed_sec`, `achieved_at` | Unique `(user_id, distance_bucket)`. |
+| `daily_wellness` | `id (uuid PK)`, `user_id (FK)`, `date (date)`, `sleep_score`, `sleep_sec`, `rhr`, `vo2max`, `hrv_rmssd`, `daily_load`, `ctl`, `atl`, `tsb`, `readiness_score`, `readiness_status`, `recovery_hours_eod` | Unique `(user_id, date)`. |
+| `training_blocks` | `id (uuid PK)`, `user_id (FK)`, `event_name`, `event_distance_m`, `event_date (date)`, `target_time_sec`, `methodology`, `status ('active'/'recovery'/'completed'/'cancelled')`, `recovery_end_date`, `created_at` | Hanya boleh 1 block `active` / `recovery` per user (`partial unique index`). |
+| `planned_sessions` | `id (uuid PK)`, `block_id (FK)`, `user_id (FK)`, `scheduled_date (date)`, `phase ('base'/'build'/'peak'/'taper'/'recovery')`, `session_type ('easy'/'threshold'/'interval'/'long'/'rest'/'race')`, `title`, `target_distance_m`, `target_duration_sec`, `target_pace_min_sec`, `target_pace_max_sec`, `target_hr_min`, `target_hr_max`, `target_load`, `segments (jsonb)`, `notes`, `status ('scheduled'/'completed'/'shifted'/'skipped'/'needs_confirmation')`, `linked_activity_id (FK nullable)` | Index `(user_id, scheduled_date)`. |
+| `plan_revisions` | `id (uuid PK)`, `block_id (FK)`, `reason`, `snapshot_sessions (jsonb)`, `is_undone (bool)`, `created_at` | Menyimpan state sebelum auto-shift untuk fungsi Undo 1 klik. |
+| `pause_periods` | `id (uuid PK)`, `user_id (FK)`, `block_id (FK nullable)`, `reason ('injury'/'sick'/'busy')`, `started_at`, `planned_end_date`, `ended_at (nullable)` | Menandai mode aktif `Jeda`. |
+| `gears` | `id (uuid PK)`, `user_id (FK)`, `type ('shoe'/'apparel')`, `name`, `brand`, `total_distance_m`, `max_distance_m`, `session_tags (text[])`, `is_default`, `is_retired` | `session_tags` bernilai `['easy','speed','long']` untuk saran pakaian. |
+| `activity_gears` | `activity_id (FK)`, `gear_id (FK)` | Composite PK `(activity_id, gear_id)`. |
+| `sync_jobs` | `id (uuid PK)`, `user_id (FK)`, `type ('initial_import'/'file_import'/'recalculate')`, `status ('queued'/'running'/'done'/'failed')`, `total_items`, `processed_items`, `error_message`, `updated_at` | Dipakai untuk progress bar non-blocking di UI saat onboarding & ganti zona. |
+
+### 6.3 Format File Stream di Cloudflare R2
+- **Key:** `streams/{userId}/{activityId}.json.gz`
+- **Struktur Kolom:**
+  ```json
+  {
+    "v": 1,
+    "sampleRateHz": 1,
+    "time": [0, 1, 2, 3],
+    "lat": [-6.2088, -6.2089],
+    "lng": [106.8456, 106.8457],
+    "alt": [12.4, 12.5],
+    "paceSec": [358, 355],
+    "hr": [142, 143],
+    "cadence": [174, 174]
+  }
+  ```
+- Format *columnar array* sebelum `gzip` membuat ukuran file sangat ringkas (~30–60 KB per 1 jam lari) dan cepat dibaca kembali oleh Web Vue Fase 2.
+
+---
+
+## 7. Kontrak REST API (`/api/v1`)
+
+Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codegen klien Dart & TypeScript.
+
+| Domain | Method & Path | Fungsi Utama |
+|---|---|---|
+| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/refresh`, `POST /auth/logout` | Autentikasi Email/Password & Google Sign-In, rotasi Refresh Token. |
+| **Integrations & Sync** | `POST /integrations/intervals/connect`, `DELETE /integrations/intervals`, `GET /integrations/status`, `POST /sync/trigger`, `GET /sync/jobs/:id`, `POST /imports/activities` | Koneksi & verifikasi Intervals.icu, pemicu delta sync, polling progres impor awal, upload `.fit`/`.tcx`/`.gpx`/`.zip`. |
+| **Webhooks** | `POST /webhooks/intervals` | Penerima webhook real-time dari Intervals.icu (validasi secret header). |
+| **Beranda (Aggregated)** | `GET /home/summary` | **1-shot payload** untuk mobile: `app_mode`, 4 tile status (`recovery_hours`, `readiness`, `training_load`, `sleep_score`), tile lebar mode aktif, dan 10 aktivitas terbaru + status sync. |
+| **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan & gear) | Daftar terpaginasi, detail metrik + `impact_analysis` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
+| **Plan & Blocks** | `GET /plan/current`, `POST /plan/blocks/preview`, `POST /plan/blocks`, `GET /plan/sessions/:id`, `PATCH /plan/sessions/:id`, `POST /plan/sessions/:id/resolve-missed`, `POST /plan/revisions/:id/undo`, `POST /plan/pause`, `POST /plan/pause/end`, `GET /plan/races` | Wizard Block preview & create, kalender & detail sesi, respon *"skip atau belum tercatat?"*, auto-shift & Undo, Mode Jeda, riwayat race. |
+| **Performance** | `GET /performance/overview?range=4w\|3m\|6m\|1y`, `GET /performance/pbs` | Data seri `CTL/ATL/TSB`, volume mingguan, distribusi intensitas zona, grafik `EF` (*Pace pada HR sama*), dan rekor PB. |
+| **Profile, Zones & Gear** | `GET /profile/settings`, `PATCH /profile/settings`, `GET /gears`, `POST /gears`, `PATCH /gears/:id`, `DELETE /gears/:id`, `GET /account/export`, `DELETE /account` | Pengaturan Zone Model & threshold (memicu recalculation job), CRUD sepatu & pakaian, ekspor data penuh & hapus akun. |
+
+---
+
+## 8. Arsitektur Mobile Flutter (Fase 1) & Web Vue 3 (Fase 2)
+
+### 8.1 Mobile Flutter (Fase 1 Android)
+- **Struktur Layer (`Clean Feature-First`):** `data` (API client Dio + Drift DAOs + `flutter_secure_storage`) → `domain` (model entitas & repository interfaces) → `presentation` (Riverpod `AsyncNotifier` + screen/widgets).
+- **Offline-First & Delta Sync Strategy:**
+  - Setiap halaman membaca dari **Drift SQLite** terlebih dahulu (tampilan instan `< 300 ms`), sementara `SyncController` memanggil `GET /home/summary` dan delta `activities?updated_after=...` secara senyap saat `AppLifecycleState.resumed` atau saat pengguna menarik layar (*pull-to-refresh*).
+  - Aksi penulisan (menandai skip/shift, tambah gear, edit catatan) disimpan optimistik atau antre di tabel lokal jika offline.
+- **Design Tokens dari [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html):**
+  - **Tipografi:** `Plus Jakarta Sans` (weight 400–800) dengan `FontFeature.tabularFigures()` wajib pada seluruh angka metrik.
+  - **Token Warna Utama:**
+
+| Peran | Dark Mode *(Utama)* | Light Mode |
+|---|---|---|
+| Background (`--bg`) | `#121417` | `#F6F7F9` |
+| Surface / Card (`--surface` / `--surface2`) | `#1B1F24` / `#242A31` | `#FFFFFF` / `#EEF1F4` |
+| Border (`--line`) | `#2C333B` | `#E1E5EA` |
+| Text / Muted | `#EEF1F4` / `#8B95A1` | `#14181D` / `#667180` |
+| Aksen Hijau (`--accent`) | `#4ADE80` (ink `#06210F`) | `#16A34A` (ink `#FFFFFF`) |
+| Pace / HR / Fatigue | `#5AA9FF` / `#FF6B6B` / `#A78BFA` | `#2563EB` / `#E5484D` / `#7C3AED` |
+| Zona `Z1` → `Z5` | `#7DD3FC`, `#5EEAD4`, `#FDE047`, `#FB923C`, `#F87171` | `#0EA5E9`, `#14B8A6`, `#CA8A04`, `#EA580C`, `#DC2626` |
+
+- **Implementasi Grafik Interaktif & Peta Tersinkron (`Detail Activity`):**
+  - Grafik `Pace + HR + Elevasi + Garis Target + Anotasi Drift` digambar langsung dengan **`CustomPainter`** (didukung `RepaintBoundary` agar hanya layer garis scrubber yang digambar ulang saat jari bergeser → 60–120fps tanpa drop frame).
+  - `GestureDetector` menghitung indeks titik $i \in [0..N]$ dari posisi X jari, lalu memperbarui satu `ValueNotifier<int?> activeIndex` yang langsung menggerakkan: 1) garis vertikal & tooltip pada grafik, dan 2) koordinat `(lat[i], lng[i])` pada **MapLibre GL** (`maplibre_gl`) tanpa me-rebuild seluruh halaman.
+  - Memicu `HapticFeedback.selectionClick()` ketika jari melewati batas kilometer/lap atau titik anotasi drift (menghormati *Reduce Motion* OS untuk transisi UI).
+
+### 8.2 Web Companion (Fase 2 — Vue 3)
+- Stack: **Vue 3 + TypeScript + Vite + Pinia + Tailwind CSS** mengonsumsi schema OpenAPI backend yang sama.
+- Menggunakan **Apache ECharts** dengan parameter `?resolution=full` untuk inspeksi stream per 1 detik, *dataZoom / brush* pemilihan interval manual, serta **MapLibre GL JS** untuk peta rute dark-mode.
+- Hosting statis gratis di **Cloudflare Pages** dengan biaya \$0.
+
+---
+
+## 9. Keamanan, Privasi & Kepatuhan Data Kesehatan
+
+- **Enkripsi Kredensial Eksternal:** API Key & OAuth refresh token Intervals.icu milik pengguna dienkripsi di aplikasi backend menggunakan **AES-256-GCM** dengan master key pada environment variable terpisah sebelum ditulis ke PostgreSQL.
+- **Autentikasi Klien:** Access Token JWT berumur pendek (`15 menit`) + Rotating Refresh Token (`30 hari`) disimpan pada Android Keystore via `flutter_secure_storage` di Flutter dan `HttpOnly; Secure; SameSite=Lax` cookie pada Web Fase 2.
+- **Validasi Webhook & Rate Limit:** Endpoint `/webhooks/intervals` memvalidasi token rahasia/signature pada header; endpoint publik dilindungi `@fastify/rate-limit`.
+- **Hak Pengguna atas Data Kesehatan:** Tersedia endpoint & tombol UI untuk **Ekspor Semua Data (JSON + arsip aktivitas)** dan **Hapus Akun Permanen** (menghapus baris DB + file stream di R2 secara tuntas, serta memutus koneksi eksternal).
+
+---
+
+## 10. Infrastruktur, Hosting Bertahap & Strategi Testing
+
+### 10.1 Blueprint Hosting Tier 1 (\$0 / bulan untuk Dev & MVP Awal)
+
+| Komponen | Layanan Tier 1 | Catatan Teknis Kritis (*Scale-to-Zero Friendly*) |
+|---|---|---|
+| **NestJS API** | **Fly.io** (kredit gratis \$5/bln, region `sin`) atau **Railway Free** | Jalankan via `Dockerfile` standar dengan limit memori aman (`--max-old-space-size=384`). |
+| **PostgreSQL** | **Neon Free** (1 GB, 100 CU-jam/bln, auto-suspend 5 mnt idle) | **Penting:** Jangan jalankan `pg-boss` polling tiap detik agar kuota CU tidak habis saat idle. Pemrosesan berat hanya dipicu saat ada request API, webhook masuk, atau cron harian. |
+| **Stream Storage** | **Cloudflare R2 Free** (10 GB, 0 egress fee) | Cukup untuk puluhan ribu aktivitas GPS+HR terkompresi. |
+| **Cron Harian** | **GitHub Actions Cron** / **Cloudflare Worker Cron** (1×/hari pukul `04:00 WIB`) | Menembak endpoint internal ber-API-key `POST /internal/cron/daily` untuk mengecek hari kosong & meluruhkan status block. |
+
+### 10.2 Jalur Migrasi ke Tier 2 (Saat Dipakai Komunitas Rutin)
+- Ketika komunitas mulai aktif dan membutuhkan pekerja latar 24/7 tanpa *cold start*, pindahkan `Dockerfile` yang sama ke **1 VPS Docker** (2 GB RAM, ~Rp70.000–Rp100.000/bulan) dengan **Docker Compose + Caddy (auto-HTTPS) + PostgreSQL lokal** dan aktifkan worker `pg-boss` penuh untuk antrean impor & recalculation, sambil tetap mempertahankan Cloudflare R2.
+
+### 10.3 Strategi Testing & CI/CD
+- **Pure Engine Unit Tests (Vitest / Jest — target coverage ~100%):** Menguji seluruh rumus `metrics-engine` (GAP Minetti, rTSS, TRIMP, CTL/ATL/TSB, interpolasi HR 5-detik, LTTB, deteksi PB), `impact-engine` (seluruh matriks level & verdict + fallback tanpa HR), dan `plan-engine` (guardrail +10%, deload, aturan 2 lari/hari, Auto-Shift & Undo).
+- **Integration Tests:** Menguji pipeline ingestion menggunakan fixture file `.fit`/`.tcx`/`.gpx` nyata dan mock response API Intervals.icu.
+- **Flutter Tests:** Golden/widget test untuk komponen kartu dampak & grafik `CustomPainter`, serta unit test migrasi/query Drift SQLite.
+
+---
+
+## 11. Rencana Milestone Implementasi Fase 1 (MVP Android)
+
+| Milestone | Fokus Pekerjaan | Deliverable Utama |
+|---|---|---|
+| **M0: Penyelarasan & Setup** | Revisi wireframe Figma (Backlog #1–#6 sesuai PRD §4), inisialisasi monorepo (`backend/`, `mobile/`), setup Neon DB + Cloudflare R2 + CI GitHub Actions. | Wireframe v2 siap implementasi, repo & skema migrasi DB awal berjalan. |
+| **M1: Auth & Ingestion Pipeline** | Modul Auth (Email + Google Sign-In), enkripsi AES-256-GCM, `IntervalsProvider` (API Key + Webhook + batch initial import + filter Strava), `FileImportProvider` (`.fit`/`.tcx`/`.gpx`/`.zip`), R2 stream storage. | Backend dapat menarik riwayat 1 tahun + file lama, menyaring duplikat, dan menyimpan stream gzip. |
+| **M2: Metrics & Impact Engine** | Implementasi penuh `metrics-engine` (4 Zone Model, GAP, rTSS/hrTSS, CTL/ATL/TSB, HR Drift, EF, Recovery Time, Readiness, PB) + `impact-engine` (`impact_analysis` + `"Kenapa?"`) + suite unit test lengkap. | Seluruh kalkulasi fisiologis lulus 100% unit test & API `GET /home/summary` + `/activities/:id` siap. |
+| **M3: Plan, Block & Auto-Shift** | Wizard Block generator (6 metodologi + Norwegian guard), Auto-Match (termasuk 2 lari/hari), prompt hari kosong, Auto-Shift + Undo (`plan_revisions`), Mode Jeda, cron harian, Gear. | State machine 4 mode & seluruh endpoint `/plan/*` dan `/gears/*` berfungsi penuh. |
+| **M4: Flutter Core, Beranda & Detail Activity** | Theme `style_tile.html` (Dark/Light), Riverpod + Drift offline cache, Onboarding flow, Tab `Beranda`, `Detail Activity` lengkap (`CustomPainter` scrubber + `MapLibre GL` + haptic + sheet `"Kenapa?"` + inline expand). | Aplikasi Android dapat dipakai langsung oleh developer pasca-lari dengan Samsung S25 FE + Watch Fit 4. |
+| **M5: Flutter Plan, Performa & Profil** | Tab `Plan` (Kalender, Wizard Block, Detail Sesi, Mode Jeda, Undo), Tab `Performa` (Kurva CTL/ATL/TSB, Volume, Zona, Pace pada HR sama, PB), Tab `Profil` (Zone Model, Threshold recalculation, Gear, Impor File). | Fitur MVP 100% lengkap di Android. |
+| **M6: Uji Lapangan & Beta Komunitas** | Pengujian nyata lari dengan Huawei Watch Fit 4 + validasi 5 hipotesis (PRD §8), optimasi performa, rilis APK / Play Store Internal Testing untuk teman komunitas. | MVP tervalidasi; siap melangkah ke Fase 1.5 (OAuth 2.0 / iOS) dan Fase 2 (Web Vue 3). |

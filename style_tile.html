@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Style Tile – Running Companion</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#121417; --surface:#1B1F24; --surface2:#242A31; --line:#2C333B;
+  --text:#EEF1F4; --muted:#8B95A1;
+  --accent:#4ADE80; --accent-ink:#06210F;
+  --pace:#5AA9FF; --hr:#FF6B6B; --elev:#8B95A1; --fatigue:#A78BFA;
+  --z1:#7DD3FC; --z2:#5EEAD4; --z3:#FDE047; --z4:#FB923C; --z5:#F87171;
+}
+body.light{
+  --bg:#F6F7F9; --surface:#FFFFFF; --surface2:#EEF1F4; --line:#E1E5EA;
+  --text:#14181D; --muted:#667180;
+  --accent:#16A34A; --accent-ink:#FFFFFF;
+  --pace:#2563EB; --hr:#E5484D; --fatigue:#7C3AED;
+  --z1:#0EA5E9; --z2:#14B8A6; --z3:#CA8A04; --z4:#EA580C; --z5:#DC2626;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:background .2s}
+.wrap{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:28px;margin:0 0 4px;font-weight:800}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:40px 0 14px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 20px}
+.toggle{float:right;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g5{grid-template-columns:repeat(5,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:800px){.g3,.g4,.g5{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.g2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px}
+.sw{border-radius:16px;height:84px;padding:10px;display:flex;flex-direction:column;justify-content:flex-end;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.sw small{font-weight:500;opacity:.8}
+.big{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.unit{font-size:14px;color:var(--muted);font-weight:600;margin-left:4px}
+.label{font-size:12px;color:var(--muted);font-weight:600}
+.tile .val{font-size:26px;font-weight:800;margin-top:6px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+.chip.accent{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn{background:var(--accent);color:var(--accent-ink);font:700 14px 'Plus Jakarta Sans';border:0;border-radius:14px;padding:12px 18px}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.bar{display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px}
+.phone{max-width:380px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:36px;padding:18px 14px}
+.legend span{font-size:12px;color:var(--muted);margin-right:14px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center}
+.impact{border-left:4px solid var(--z3);}
+.type1{font-size:32px;font-weight:800}.type2{font-size:20px;font-weight:700}.type3{font-size:15px;font-weight:500}.type4{font-size:12px;font-weight:600;color:var(--muted)}
+svg{width:100%;height:auto;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<button class="toggle" onclick="document.body.classList.toggle('light')">Gelap / Terang</button>
+<h1>Style Tile · Running Companion</h1>
+<p class="sub">Dark-first, calm data · Plus Jakarta Sans · aksen hijau. Nilai di bawah hanya contoh.</p>
+
+<h2>Palet</h2>
+<div class="grid g5">
+  <div class="sw" style="background:var(--bg)">Latar<small>#121417 / #F6F7F9</small></div>
+  <div class="sw" style="background:var(--surface)">Kartu<small>#1B1F24 / #FFFFFF</small></div>
+  <div class="sw" style="background:var(--accent);color:var(--accent-ink)">Aksen hijau<small>#4ADE80 / #16A34A</small></div>
+  <div class="sw" style="background:var(--pace);color:#06101F">Pace<small>biru</small></div>
+  <div class="sw" style="background:var(--hr);color:#2A0808">HR<small>koral</small></div>
+</div>
+<div class="grid g5" style="margin-top:14px">
+  <div class="sw" style="background:var(--z1);color:#04202E">Z1<small>Santai sekali</small></div>
+  <div class="sw" style="background:var(--z2);color:#042B27">Z2<small>Santai</small></div>
+  <div class="sw" style="background:var(--z3);color:#332B00">Z3<small>Sedang</small></div>
+  <div class="sw" style="background:var(--z4);color:#3A1500">Z4 · Threshold<small>Keras</small></div>
+  <div class="sw" style="background:var(--z5);color:#350A0A">Z5<small>Sangat keras</small></div>
+</div>
+<p class="sub" style="margin-top:10px">Aturan: <b>pace = biru, HR = koral</b>. Hijau aksen hanya untuk aksi dan kebugaran; zona memakai palet sejuk→hangat yang terpisah.</p>
+
+<h2>Tipografi · Plus Jakarta Sans</h2>
+<div class="card">
+  <div class="type1">10.2 <span class="unit">km</span> &nbsp; 4:58 <span class="unit">/km</span></div>
+  <div class="type2" style="margin-top:8px">Threshold tercapai</div>
+  <div class="type3" style="margin-top:6px">28 menit di zona threshold dari target 30. HR drift +3%, stabil.</div>
+  <div class="type4" style="margin-top:6px">KAM, 21 NOV · THRESHOLD 3×10'</div>
+</div>
+
+<h2>Beranda · tile dan kartu</h2>
+<div class="phone">
+  <div class="grid g2">
+    <div class="card tile"><div class="label">Recovery time</div><div class="val">18<span class="unit">jam</span></div></div>
+    <div class="card tile"><div class="label">Readiness</div><div class="val" style="color:var(--accent)">Optimal</div></div>
+    <div class="card tile"><div class="label">Training load</div><div class="val">48<span class="unit">/ 52</span></div></div>
+    <div class="card tile"><div class="label">Sleep score</div><div class="val">82</div></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="label">Besok · Minggu 6/12 · Build</div>
+    <div class="type2" style="margin-top:4px">Threshold 3×10' @ 4:50</div>
+    <div style="margin-top:10px"><span class="chip">Singlet ringan</span> <span class="chip accent">Lihat sesi</span></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="row"><span class="label">KAM 21 NOV · EASY</span><span class="chip accent">🏅 PB 10K</span></div>
+    <div class="big" style="margin-top:10px">10.2<span class="unit">km</span></div>
+    <div class="row" style="margin-top:6px"><span class="type2">5:58<span class="unit">/km</span></span><span class="type3">62:00</span></div>
+    <div class="card impact" style="margin-top:12px;background:var(--surface2)">
+      <div class="type3"><b>Dampak sedang</b> · Pulih ±24 jam</div>
+      <div class="type4" style="margin-top:2px">✓ Sesuai rencana</div>
+    </div>
+  </div>
+</div>
+
+<h2>Grafik pace · HR · elevasi (aktivitas)</h2>
+<div class="card">
+  <div class="legend"><span><i class="dot" style="background:var(--pace)"></i>Pace</span><span><i class="dot" style="background:var(--hr)"></i>HR</span><span><i class="dot" style="background:var(--elev)"></i>Elevasi</span></div>
+  <svg viewBox="0 0 600 220" role="img" aria-label="Grafik pace dan HR">
+    <path d="M0 200 L60 190 L120 196 L180 180 L240 186 L300 170 L360 176 L420 160 L480 168 L540 150 L600 158 L600 220 L0 220Z" fill="var(--elev)" opacity=".18"/>
+    <g stroke="var(--line)" stroke-width="1"><line x1="0" y1="50" x2="600" y2="50"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="150" x2="600" y2="150"/></g>
+    <line x1="0" y1="78" x2="600" y2="78" stroke="var(--pace)" stroke-width="1" stroke-dasharray="4 5" opacity=".6"/>
+    <polyline fill="none" stroke="var(--pace)" stroke-width="2.2" stroke-linejoin="round" points="0,95 40,82 80,76 120,80 160,74 200,79 240,72 280,78 320,70 360,76 400,69 440,75 480,68 520,80 560,66 600,60"/>
+    <polyline fill="none" stroke="var(--hr)" stroke-width="2.2" stroke-linejoin="round" points="0,150 40,125 80,112 120,108 160,102 200,100 240,96 280,94 320,90 360,86 400,84 440,80 480,76 520,70 560,66 600,62"/>
+    <line x1="360" y1="10" x2="360" y2="210" stroke="var(--text)" stroke-width="1" opacity=".7"/>
+    <circle cx="360" cy="76" r="5" fill="var(--pace)"/><circle cx="360" cy="86" r="5" fill="var(--hr)"/>
+    <rect x="372" y="14" width="150" height="44" rx="10" fill="var(--surface2)" stroke="var(--line)"/>
+    <text x="384" y="33" font-size="12" fill="var(--pace)" font-weight="700">4:52 /km</text>
+    <text x="384" y="50" font-size="12" fill="var(--hr)" font-weight="700">HR 168 · km 6.1</text>
+    <text x="60" y="20" font-size="11" fill="var(--muted)">▾ drift mulai km 6</text>
+    <text x="4" y="73" font-size="10" fill="var(--pace)">target T</text>
+  </svg>
+  <div class="type4" style="margin-top:6px">Garis putus-putus = target pace sesi. Scrubber menggerakkan peta dan memberi haptic ringan.</div>
+</div>
+
+<h2>Kurva kebugaran (Performa)</h2>
+<div class="card">
+  <div class="legend"><span><i class="dot" style="background:var(--accent)"></i>Kebugaran</span><span><i class="dot" style="background:var(--fatigue)"></i>Kelelahan</span><span><i class="dot" style="background:var(--muted)"></i>Form</span></div>
+  <svg viewBox="0 0 600 200" role="img" aria-label="Kurva kebugaran">
+    <rect x="0" y="120" width="600" height="46" fill="var(--accent)" opacity=".08"/>
+    <text x="6" y="136" font-size="10" fill="var(--muted)">Zona optimal</text>
+    <g stroke="var(--line)"><line x1="0" y1="50" x2="600" y2="50"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="150" x2="600" y2="150"/></g>
+    <path d="M0 150 C80 140 140 128 220 114 S380 84 460 74 S560 64 600 60 L600 200 L0 200Z" fill="var(--accent)" opacity=".12"/>
+    <path d="M0 150 C80 140 140 128 220 114 S380 84 460 74 S560 64 600 60" fill="none" stroke="var(--accent)" stroke-width="2.4"/>
+    <path d="M0 160 C40 130 80 170 130 120 S220 150 270 96 S360 140 410 80 S510 110 560 58 L600 70" fill="none" stroke="var(--fatigue)" stroke-width="2"/>
+    <path d="M0 175 C100 168 200 160 300 150 S500 140 600 138" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <line x1="480" y1="10" x2="480" y2="190" stroke="var(--text)" opacity=".5"/>
+    <text x="440" y="190" font-size="10" fill="var(--muted)">Hari ini · Segar</text>
+  </svg>
+</div>
+
+<h2>Distribusi zona</h2>
+<div class="card">
+  <div class="bar"><div style="flex:4;background:var(--z1)"></div><div style="flex:20;background:var(--z2)"></div><div style="flex:10;background:var(--z3)"></div><div style="flex:55;background:var(--z4)"></div><div style="flex:11;background:var(--z5)"></div></div>
+  <div class="legend" style="margin-top:10px"><span>Z1 4%</span><span>Z2 20%</span><span>Z3 10%</span><span><b style="color:var(--text)">Z4 55%</b></span><span>Z5 11%</span></div>
+</div>
+
+<h2>Komponen</h2>
+<div class="grid g3">
+  <div class="card"><div class="label">Tombol</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn">Mulai block</button><button class="btn ghost">Batal</button></div></div>
+  <div class="card"><div class="label">Chip dan status</div><div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip accent">✓ Sesuai</span><span class="chip">Tambahan</span><span class="chip">Digeser</span><span class="chip">Perkiraan</span></div></div>
+  <div class="card"><div class="label">Level dampak</div><div style="margin-top:12px"><span class="dot" style="background:var(--z2)"></span>Ringan &nbsp;<span class="dot" style="background:var(--z3)"></span>Sedang &nbsp;<span class="dot" style="background:var(--z4)"></span>Berat &nbsp;<span class="dot" style="background:var(--z5)"></span>Sangat berat</div><div class="type4" style="margin-top:8px">Selalu disertai teks.</div></div>
+</div>
+
+<h2>Prinsip</h2>
+<div class="card type3">
+  Grafik adalah bintang: garis tipis, tanpa grid berat, anotasi insight di grafik. · Warna satu arti (pace biru, HR koral, aksen hijau untuk aksi dan kebugaran). · Angka besar dan tabular, satuan kecil dan redup. · Gerak singkat dan fungsional, hormati Reduce Motion. · Dampak tidak hanya bergantung pada warna.
+</div>
+</div>
+</body>
+</html>

@@ -10,10 +10,38 @@
 - **Backend & Analysis Engine:** NestJS (Fastify adapter), TypeScript, Drizzle ORM, PostgreSQL (Neon), Cloudflare R2
 - **Web Companion (Fase 2):** Vue 3, TypeScript, Vite, Apache ECharts, MapLibre GL JS
 
-## Rencana Struktur Monorepo
+## Struktur Monorepo
 - `backend/` — NestJS Modular Monolith & Pure TS Metrics/Impact/Plan Engine
 - `mobile/` — Aplikasi mobile Flutter (Android MVP, siap iOS Fase 1.5)
-- `web/` — Web companion ala Intervals.icu (Fase 2)
+- `web/` — Web companion ala Intervals.icu (Fase 2, menyusul)
+
+## Menjalankan Secara Lokal
+
+### Backend (`backend/`)
+```bash
+cd backend
+cp .env.example .env    # isi DATABASE_URL Neon & secrets lokal
+pnpm install
+pnpm db:migrate         # jalankan migrasi Drizzle ke PostgreSQL
+pnpm dev                # jalan di http://localhost:3000/api/v1 (Swagger: /api/docs)
+```
+
+Perintah verifikasi:
+```bash
+pnpm typecheck && pnpm test && pnpm build
+```
+
+### Mobile (`mobile/`)
+```bash
+cd mobile
+flutter pub get
+flutter run             # jalankan ke perangkat Android (USB Debugging aktif)
+```
+
+Perintah verifikasi:
+```bash
+flutter analyze && flutter test
+```
 
 ## Dokumen Proyek
 - [Running_Track_PRD.md](./Running_Track_PRD.md) — Product Requirements Document & Matriks Ketersediaan Data

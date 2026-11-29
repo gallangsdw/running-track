@@ -46,8 +46,8 @@ mobile/android/app/profile/
 mobile/android/app/release/
 
 # Local Storage & Dev Databases
-storage/
-.local-streams/
+/storage/
+/.local-streams/
 tmp/
 *.sqlite
 *.sqlite-shm

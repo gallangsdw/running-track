@@ -196,9 +196,9 @@ export class IntervalsProvider implements DataProvider {
       .filter((entry) => Boolean(entry.id))
       .map((entry) => ({
         date: String(entry.id),
-        rhr: entry.restingHR ?? null,
-        sleepSec: entry.sleepSecs ?? null,
-        sleepScore: entry.sleepScore ?? null,
+        rhr: this.toIntOrNull(entry.restingHR),
+        sleepSec: this.toIntOrNull(entry.sleepSecs),
+        sleepScore: this.toIntOrNull(entry.sleepScore),
         vo2max: entry.vo2max ?? null,
         hrvRmssd: entry.hrv ?? null,
       }));
@@ -250,20 +250,20 @@ export class IntervalsProvider implements DataProvider {
       hrValues.length > 0 || (summary.average_heartrate ?? 0) > 0;
 
     const avgHr =
-      summary.average_heartrate ??
+      this.toIntOrNull(summary.average_heartrate) ??
       (hrValues.length > 0
         ? Math.round(hrValues.reduce((s, v) => s + v, 0) / hrValues.length)
         : null);
 
     const maxHr =
-      summary.max_heartrate ??
-      (hrValues.length > 0 ? Math.max(...hrValues) : null);
+      this.toIntOrNull(summary.max_heartrate) ??
+      (hrValues.length > 0 ? Math.round(Math.max(...hrValues)) : null);
 
     const cadValues = (streams.cadence ?? []).filter(
       (v): v is number => v !== null && v > 0,
     );
     const avgCadence =
-      summary.average_cadence ??
+      this.toIntOrNull(summary.average_cadence) ??
       (cadValues.length > 0
         ? Math.round(cadValues.reduce((s, v) => s + v, 0) / cadValues.length)
         : null);
@@ -457,6 +457,12 @@ export class IntervalsProvider implements DataProvider {
       attempt += 1;
       await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
     }
+  }
+
+  private toIntOrNull(value: number | null | undefined): number | null {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.round(value)
+      : null;
   }
 
   private buildAuthHeader(credentials: ProviderCredentials): string {

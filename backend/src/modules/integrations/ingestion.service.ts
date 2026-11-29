@@ -107,8 +107,8 @@ export class IngestionService {
           await db
             .update(activities)
             .set({
-              avgHr: fuzzyMatch.avgHr ?? payload.avgHr ?? null,
-              maxHr: payload.maxHr ?? null,
+              avgHr: this.toIntOrNull(fuzzyMatch.avgHr ?? payload.avgHr),
+              maxHr: this.toIntOrNull(payload.maxHr),
               streamR2Key: streamKey,
               streamPreview: preview,
               isEstimated: !(fuzzyMatch.avgHr !== null || payload.hasHeartRate),
@@ -143,13 +143,13 @@ export class IngestionService {
             externalId: payload.externalId,
             startedAt: payload.startedAt,
             distanceM: payload.distanceM,
-            elapsedSec: payload.elapsedSec,
-            movingSec: payload.movingSec,
+            elapsedSec: Math.max(1, Math.round(payload.elapsedSec)),
+            movingSec: Math.max(1, Math.round(payload.movingSec)),
             avgPaceSec,
-            avgHr: payload.avgHr ?? null,
-            maxHr: payload.maxHr ?? null,
+            avgHr: this.toIntOrNull(payload.avgHr),
+            maxHr: this.toIntOrNull(payload.maxHr),
             elevGainM: payload.elevationGainM ?? null,
-            avgCadence: payload.avgCadence ?? null,
+            avgCadence: this.toIntOrNull(payload.avgCadence),
             streamR2Key: streamKey,
             streamPreview: preview,
             isEstimated: !payload.hasHeartRate,
@@ -161,11 +161,11 @@ export class IngestionService {
                 activityId,
                 lapIndex: lap.lapIndex,
                 distanceM: lap.distanceM,
-                durationSec: lap.durationSec,
+                durationSec: Math.max(1, Math.round(lap.durationSec)),
                 avgPaceSec: lap.avgPaceSec ?? null,
-                avgHr: lap.avgHr ?? null,
+                avgHr: this.toIntOrNull(lap.avgHr),
                 elevGainM: lap.elevGainM ?? null,
-                avgCadence: lap.avgCadence ?? null,
+                avgCadence: this.toIntOrNull(lap.avgCadence),
               })),
             );
           }
@@ -197,9 +197,9 @@ export class IngestionService {
         .values({
           userId,
           date: day.date,
-          sleepScore: day.sleepScore ?? null,
-          sleepSec: day.sleepSec ?? null,
-          rhr: day.rhr ?? null,
+          sleepScore: this.toIntOrNull(day.sleepScore),
+          sleepSec: this.toIntOrNull(day.sleepSec),
+          rhr: this.toIntOrNull(day.rhr),
           vo2max: day.vo2max !== undefined && day.vo2max !== null ? String(day.vo2max) : null,
           hrvRmssd:
             day.hrvRmssd !== undefined && day.hrvRmssd !== null
@@ -209,9 +209,9 @@ export class IngestionService {
         .onConflictDoUpdate({
           target: [dailyWellness.userId, dailyWellness.date],
           set: {
-            sleepScore: day.sleepScore ?? null,
-            sleepSec: day.sleepSec ?? null,
-            rhr: day.rhr ?? null,
+            sleepScore: this.toIntOrNull(day.sleepScore),
+            sleepSec: this.toIntOrNull(day.sleepSec),
+            rhr: this.toIntOrNull(day.rhr),
             vo2max:
               day.vo2max !== undefined && day.vo2max !== null
                 ? String(day.vo2max)
@@ -226,5 +226,11 @@ export class IngestionService {
     }
 
     return upserted;
+  }
+
+  private toIntOrNull(value: number | null | undefined): number | null {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.round(value)
+      : null;
   }
 }

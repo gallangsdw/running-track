@@ -43,8 +43,9 @@ describe('IntervalsProvider', () => {
             elapsed_time: 3120,
             moving_time: 3100,
             total_elevation_gain: 48,
-            average_heartrate: 152,
+            average_heartrate: 152.6,
             max_heartrate: 174,
+            average_cadence: 74.53086,
           },
         ]);
       }
@@ -113,6 +114,8 @@ describe('IntervalsProvider', () => {
     expect(result.warnings).toContain(STRAVA_WARNING_MESSAGE);
     expect(result.activities).toHaveLength(1);
     expect(result.activities[0].externalId).toBe('act-fit4-1');
+    expect(result.activities[0].avgHr).toBe(153);
+    expect(result.activities[0].avgCadence).toBe(75);
     expect(result.activities[0].laps).toHaveLength(1);
     expect(result.activities[0].streams.heartrate).toEqual([140, 142, 145]);
 

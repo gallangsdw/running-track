@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import multipart from '@fastify/multipart';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
@@ -13,6 +14,13 @@ async function bootstrap(): Promise<void> {
     AppModule,
     new FastifyAdapter(),
   );
+
+  await app.register(multipart, {
+    limits: {
+      fileSize: 50 * 1024 * 1024, // 50 MB per file (cukup untuk arsip ZIP > 1 tahun)
+      files: 20,
+    },
+  });
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: true, credentials: true });

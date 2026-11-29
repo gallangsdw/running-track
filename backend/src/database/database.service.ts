@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { drizzle, PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -14,7 +14,9 @@ export class DatabaseService implements OnModuleDestroy {
   private client: postgres.Sql | null = null;
   private dbInstance: PostgresJsDatabase<typeof schema> | null = null;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    @Inject(ConfigService) private readonly configService: ConfigService,
+  ) {}
 
   isConfigured(): boolean {
     const url = this.configService.get<string>('DATABASE_URL');

@@ -13,18 +13,21 @@ export const triggerSyncSchema = z.object({
 
 export class ConnectIntervalsDto {
   @ApiProperty({
+    type: String,
     example: 'i123456',
     description: 'Athlete ID dari halaman Settings di Intervals.icu (mis. i123456)',
   })
   athleteId!: string;
 
   @ApiProperty({
+    type: String,
     example: 'your-intervals-personal-api-key',
     description: 'Personal API Key dari Settings -> Developer Settings di Intervals.icu',
   })
   apiKey!: string;
 
   @ApiPropertyOptional({
+    type: Number,
     example: 365,
     description: 'Rentang hari impor riwayat awal (maksimal 365 hari untuk Huawei API)',
     default: 365,
@@ -34,6 +37,7 @@ export class ConnectIntervalsDto {
 
 export class TriggerSyncDto {
   @ApiPropertyOptional({
+    type: Number,
     example: 14,
     description: 'Jumlah hari ke belakang untuk delta sync',
     default: 14,

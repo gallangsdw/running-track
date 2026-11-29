@@ -28,35 +28,44 @@ export const logoutSchema = z.object({
 });
 
 export class RegisterDto {
-  @ApiProperty({ example: 'runner@example.com' })
+  @ApiProperty({ type: String, example: 'runner@example.com' })
   email!: string;
 
-  @ApiProperty({ example: 'StrongPass123!', minLength: 8 })
+  @ApiProperty({ type: String, example: 'StrongPass123!', minLength: 8 })
   password!: string;
 
-  @ApiProperty({ example: 'Gallang Sadewa' })
+  @ApiProperty({ type: String, example: 'Gallang Sadewa' })
   name!: string;
 }
 
 export class LoginDto {
-  @ApiProperty({ example: 'runner@example.com' })
+  @ApiProperty({ type: String, example: 'runner@example.com' })
   email!: string;
 
-  @ApiProperty({ example: 'StrongPass123!' })
+  @ApiProperty({ type: String, example: 'StrongPass123!' })
   password!: string;
 }
 
 export class GoogleAuthDto {
-  @ApiProperty({ description: 'Google OAuth2 ID token dari klien mobile/web' })
+  @ApiProperty({
+    type: String,
+    description: 'Google OAuth2 ID token dari klien mobile/web',
+  })
   idToken!: string;
 }
 
 export class RefreshTokenDto {
-  @ApiProperty({ description: 'Refresh token JWT aktif untuk rotasi sesi' })
+  @ApiProperty({
+    type: String,
+    description: 'Refresh token JWT aktif untuk rotasi sesi',
+  })
   refreshToken!: string;
 }
 
 export class LogoutDto {
-  @ApiProperty({ description: 'Refresh token JWT yang akan direvokasi' })
+  @ApiProperty({
+    type: String,
+    description: 'Refresh token JWT yang akan direvokasi',
+  })
   refreshToken!: string;
 }

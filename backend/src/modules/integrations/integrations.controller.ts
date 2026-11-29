@@ -18,6 +18,7 @@ import {
   ApiConsumes,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
@@ -49,6 +50,7 @@ export class IntegrationsController {
   @ApiOperation({
     summary: 'Validasi & hubungkan akun Intervals.icu (memicu impor riwayat non-blocking)',
   })
+  @ApiBody({ type: ConnectIntervalsDto })
   @ApiOkResponse({ description: 'Intervals.icu berhasil ditautkan dan job impor dimulai' })
   async connectIntervals(
     @CurrentUser() user: AuthenticatedUser,
@@ -75,6 +77,7 @@ export class IntegrationsController {
   @Post('sync/trigger')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Picu delta sync aktivitas & wellness dari Intervals.icu' })
+  @ApiBody({ type: TriggerSyncDto, required: false })
   @ApiOkResponse({ description: 'Hasil delta sync' })
   async triggerSync(
     @CurrentUser() user: AuthenticatedUser,
@@ -86,6 +89,11 @@ export class IntegrationsController {
 
   @Get('sync/jobs/:id')
   @ApiOperation({ summary: 'Cek progres background sync job berdasarkan ID' })
+  @ApiParam({
+    name: 'id',
+    type: String,
+    description: 'UUID sync job dari initial_import atau file_import',
+  })
   @ApiOkResponse({ description: 'Detail status sync job' })
   async getSyncJob(
     @CurrentUser() user: AuthenticatedUser,

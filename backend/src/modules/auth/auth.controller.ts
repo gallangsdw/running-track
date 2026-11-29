@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -43,6 +44,7 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({ summary: 'Daftar akun baru dengan Email & Password' })
+  @ApiBody({ type: RegisterDto })
   @ApiOkResponse({ description: 'Registrasi berhasil dan mengembalikan token JWT' })
   async register(@Body() body: RegisterDto): Promise<AuthTokenResponse> {
     const dto = parseWithZod(registerSchema, body);
@@ -52,6 +54,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Masuk dengan Email & Password' })
+  @ApiBody({ type: LoginDto })
   @ApiOkResponse({ description: 'Login berhasil dan mengembalikan token JWT' })
   async login(@Body() body: LoginDto): Promise<AuthTokenResponse> {
     const dto = parseWithZod(loginSchema, body);
@@ -61,6 +64,7 @@ export class AuthController {
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Masuk atau daftar menggunakan Google Sign-In ID Token' })
+  @ApiBody({ type: GoogleAuthDto })
   @ApiOkResponse({ description: 'Autentikasi Google berhasil' })
   async googleSignIn(@Body() body: GoogleAuthDto): Promise<AuthTokenResponse> {
     const dto = parseWithZod(googleAuthSchema, body);
@@ -70,6 +74,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotasi Refresh Token untuk memperoleh Access Token baru' })
+  @ApiBody({ type: RefreshTokenDto })
   @ApiOkResponse({ description: 'Token berhasil dirotasi' })
   async refresh(@Body() body: RefreshTokenDto): Promise<AuthTokenResponse> {
     const dto = parseWithZod(refreshTokenSchema, body);
@@ -79,6 +84,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revokasi Refresh Token aktif saat logout' })
+  @ApiBody({ type: LogoutDto })
   @ApiOkResponse({ description: 'Logout berhasil' })
   async logout(@Body() body: LogoutDto): Promise<{ revoked: boolean }> {
     const dto = parseWithZod(logoutSchema, body);

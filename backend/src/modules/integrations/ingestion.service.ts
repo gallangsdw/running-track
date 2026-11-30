@@ -7,11 +7,8 @@ import {
   activityLaps,
   dailyWellness,
 } from '../../database/schema';
-import {
-  buildColumnarStream,
-  buildStreamPreview,
-  isFuzzyDuplicate,
-} from './ingestion.utils';
+import { MetricsService } from '../metrics/metrics.service';
+import { isFuzzyDuplicate } from './ingestion.utils';
 import {
   RawActivityPayload,
   RawWellnessDay,
@@ -34,6 +31,7 @@ export class IngestionService {
   constructor(
     @Inject(DatabaseService) private readonly databaseService: DatabaseService,
     @Inject(STREAM_STORAGE) private readonly streamStorage: StreamStorage,
+    @Inject(MetricsService) private readonly metricsService: MetricsService,
   ) {}
 
   async ingestActivities(
@@ -44,6 +42,14 @@ export class IngestionService {
     let inserted = 0;
     let enriched = 0;
     let skippedDuplicates = 0;
+
+    if (payloads.length === 0) {
+      return { inserted, enriched, skippedDuplicates };
+    }
+
+    const userConfig = await this.metricsService.loadUserMetricsConfig(userId);
+    const processedActivityIds: string[] = [];
+    const driftStartKmByActivityId = new Map<string, number | null>();
 
     for (const payload of payloads) {
       // 1. Exact deduplication: (user_id, external_source, external_id)
@@ -97,24 +103,53 @@ export class IngestionService {
           (!fuzzyMatch.streamR2Key && payload.streams.time.length > 0);
 
         if (shouldEnrich) {
-          const columnar = buildColumnarStream(payload.streams);
-          const preview = buildStreamPreview(columnar, 450);
+          const metrics = await this.metricsService.analyzeAndPrepareActivity(
+            userId,
+            payload,
+            userConfig,
+          );
           const streamKey =
             fuzzyMatch.streamR2Key ??
             `streams/${userId}/${fuzzyMatch.id}.json.gz`;
 
-          await this.streamStorage.putStream(streamKey, columnar);
+          await this.streamStorage.putStream(streamKey, metrics.columnarStream);
           await db
             .update(activities)
             .set({
-              avgHr: this.toIntOrNull(fuzzyMatch.avgHr ?? payload.avgHr),
-              maxHr: this.toIntOrNull(payload.maxHr),
+              avgPaceSec: metrics.avgPaceSec,
+              gapSec: metrics.gapSec,
+              ngpSec: metrics.ngpSec,
+              avgHr: this.toIntOrNull(fuzzyMatch.avgHr ?? metrics.avgHr),
+              maxHr: this.toIntOrNull(metrics.maxHr),
+              elevGainM: metrics.elevGainM,
+              avgCadence: this.toIntOrNull(metrics.avgCadence),
+              rtss: metrics.rtss.toFixed(2),
+              hrtss: metrics.hrtss !== null ? metrics.hrtss.toFixed(2) : null,
+              hrDriftPct:
+                metrics.hrDriftPct !== null
+                  ? metrics.hrDriftPct.toFixed(2)
+                  : null,
+              efficiencyFactor:
+                metrics.efficiencyFactor !== null
+                  ? metrics.efficiencyFactor.toFixed(4)
+                  : null,
+              zoneSeconds: metrics.zoneSeconds,
               streamR2Key: streamKey,
-              streamPreview: preview,
-              isEstimated: !(fuzzyMatch.avgHr !== null || payload.hasHeartRate),
+              streamPreview: metrics.streamPreview,
+              isEstimated:
+                fuzzyMatch.avgHr !== null ? false : metrics.isEstimated,
               updatedAt: new Date(),
             })
             .where(eq(activities.id, fuzzyMatch.id));
+
+          await this.metricsService.upsertDetectedPbs(
+            userId,
+            fuzzyMatch.id,
+            payload.startedAt,
+            metrics.detectedPbs,
+          );
+          processedActivityIds.push(fuzzyMatch.id);
+          driftStartKmByActivityId.set(fuzzyMatch.id, metrics.driftStartKm);
           enriched += 1;
         } else {
           skippedDuplicates += 1;
@@ -122,17 +157,16 @@ export class IngestionService {
         continue;
       }
 
-      // 3. Insert baru + simpan stream gzip columnar
+      // 3. Insert baru + jalankan Metrics Engine + simpan stream gzip ternormalisasi
       const activityId = randomUUID();
-      const columnar = buildColumnarStream(payload.streams);
-      const preview = buildStreamPreview(columnar, 450);
+      const metrics = await this.metricsService.analyzeAndPrepareActivity(
+        userId,
+        payload,
+        userConfig,
+      );
       const streamKey = `streams/${userId}/${activityId}.json.gz`;
-      const avgPaceSec =
-        payload.distanceM > 0
-          ? Math.round(((payload.movingSec / payload.distanceM) * 1000) * 10) / 10
-          : null;
 
-      await this.streamStorage.putStream(streamKey, columnar);
+      await this.streamStorage.putStream(streamKey, metrics.columnarStream);
 
       try {
         await db.transaction(async (tx) => {
@@ -142,17 +176,30 @@ export class IngestionService {
             externalSource: payload.source,
             externalId: payload.externalId,
             startedAt: payload.startedAt,
-            distanceM: payload.distanceM,
-            elapsedSec: Math.max(1, Math.round(payload.elapsedSec)),
-            movingSec: Math.max(1, Math.round(payload.movingSec)),
-            avgPaceSec,
-            avgHr: this.toIntOrNull(payload.avgHr),
-            maxHr: this.toIntOrNull(payload.maxHr),
-            elevGainM: payload.elevationGainM ?? null,
-            avgCadence: this.toIntOrNull(payload.avgCadence),
+            distanceM: metrics.distanceM,
+            elapsedSec: Math.max(1, Math.round(metrics.elapsedSec)),
+            movingSec: Math.max(1, Math.round(metrics.movingSec)),
+            avgPaceSec: metrics.avgPaceSec,
+            gapSec: metrics.gapSec,
+            ngpSec: metrics.ngpSec,
+            avgHr: this.toIntOrNull(metrics.avgHr),
+            maxHr: this.toIntOrNull(metrics.maxHr),
+            elevGainM: metrics.elevGainM,
+            avgCadence: this.toIntOrNull(metrics.avgCadence),
+            rtss: metrics.rtss.toFixed(2),
+            hrtss: metrics.hrtss !== null ? metrics.hrtss.toFixed(2) : null,
+            hrDriftPct:
+              metrics.hrDriftPct !== null
+                ? metrics.hrDriftPct.toFixed(2)
+                : null,
+            efficiencyFactor:
+              metrics.efficiencyFactor !== null
+                ? metrics.efficiencyFactor.toFixed(4)
+                : null,
+            zoneSeconds: metrics.zoneSeconds,
             streamR2Key: streamKey,
-            streamPreview: preview,
-            isEstimated: !payload.hasHeartRate,
+            streamPreview: metrics.streamPreview,
+            isEstimated: metrics.isEstimated,
           });
 
           if (payload.laps.length > 0) {
@@ -170,6 +217,15 @@ export class IngestionService {
             );
           }
         });
+
+        await this.metricsService.upsertDetectedPbs(
+          userId,
+          activityId,
+          payload.startedAt,
+          metrics.detectedPbs,
+        );
+        processedActivityIds.push(activityId);
+        driftStartKmByActivityId.set(activityId, metrics.driftStartKm);
         inserted += 1;
       } catch (error) {
         await this.streamStorage.deleteStream(streamKey).catch(() => undefined);
@@ -178,6 +234,14 @@ export class IngestionService {
         );
         throw error;
       }
+    }
+
+    if (processedActivityIds.length > 0) {
+      await this.metricsService.recomputeUserDailyWellnessAndImpacts(
+        userId,
+        processedActivityIds,
+        driftStartKmByActivityId,
+      );
     }
 
     return { inserted, enriched, skippedDuplicates };
@@ -200,7 +264,10 @@ export class IngestionService {
           sleepScore: this.toIntOrNull(day.sleepScore),
           sleepSec: this.toIntOrNull(day.sleepSec),
           rhr: this.toIntOrNull(day.rhr),
-          vo2max: day.vo2max !== undefined && day.vo2max !== null ? String(day.vo2max) : null,
+          vo2max:
+            day.vo2max !== undefined && day.vo2max !== null
+              ? String(day.vo2max)
+              : null,
           hrvRmssd:
             day.hrvRmssd !== undefined && day.hrvRmssd !== null
               ? String(day.hrvRmssd)
@@ -224,6 +291,8 @@ export class IngestionService {
         });
       upserted += 1;
     }
+
+    await this.metricsService.recomputeUserDailyWellnessAndImpacts(userId, []);
 
     return upserted;
   }

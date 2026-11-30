@@ -58,11 +58,27 @@ describe('gap-ngp', () => {
     expect(surgesGap.ngpSec!).toBeLessThan(247);
   });
 
-  it('returns null NGP/GAP on empty stream', () => {
+  it('returns null NGP/GAP on empty or fully paused stream and handles <30s moving stream', () => {
     const empty = normalizeStream({ time: [] });
     const res = computeGapAndNgp(empty);
     expect(res.avgGapPaceSec).toBeNull();
     expect(res.ngpMps).toBeNull();
     expect(res.elevGainM).toBe(0);
+
+    const pausedOnly = normalizeStream({
+      time: [0, 1, 2, 3, 4],
+      velocity: [0, 0.1, 0, 0.2, 0],
+    });
+    expect(computeGapAndNgp(pausedOnly).ngpMps).toBeNull();
+
+    const shortRun = normalizeStream({
+      time: Array.from({ length: 15 }, (_, i) => i),
+      velocity: Array.from({ length: 15 }, () => 4.0),
+      altitude: Array.from({ length: 15 }, (_, i) => 50 - i * 0.2), // downhill -> elevLossM
+    });
+    const shortGap = computeGapAndNgp(shortRun);
+    expect(shortGap.ngpMps).toBeGreaterThan(3.0);
+    expect(shortGap.ngpMps).toBeLessThan(3.8);
+    expect(shortGap.elevLossM).toBeGreaterThanOrEqual(1);
   });
 });

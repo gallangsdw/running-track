@@ -115,4 +115,24 @@ describe('zones', () => {
     expect(hrResult.zoneSeconds.z2).toBe(50);
     expect(hrResult.zoneSeconds.z5).toBe(50);
   });
+
+  it('supports daniels_vdot fallback from thresholdPaceSec and event_based fallback without target race', () => {
+    const vdotDirect = resolveZoneBoundaries({
+      zoneModel: 'daniels_vdot',
+      vdot: 52,
+    });
+    expect(vdotDirect.vdot).toBe(52);
+
+    const vdotFromThreshold = resolveZoneBoundaries({
+      zoneModel: 'daniels_vdot',
+      thresholdPaceSec: 260,
+    });
+    expect(vdotFromThreshold.vdot).toBeGreaterThan(45);
+
+    const eventFallback = resolveZoneBoundaries({
+      zoneModel: 'event_based',
+      thresholdPaceSec: 280,
+    });
+    expect(eventFallback.thresholdPaceSec).toBe(280);
+  });
 });

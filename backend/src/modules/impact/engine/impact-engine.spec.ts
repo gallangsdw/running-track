@@ -148,4 +148,68 @@ describe('impact-engine', () => {
     expect(below.factors.some((f) => f.metric === 'HR Drift')).toBe(false);
     expect(below.factors.some((f) => f.metric === 'Sumber Intensitas')).toBe(true);
   });
+
+  it('covers interval, race, rest sessions, drift 5-7% fallback km_mark, and short non-estimated runs', () => {
+    const interval = evaluateImpactAnalysis({
+      load: 88,
+      atlBefore: 50,
+      movingSec: 2400,
+      distanceM: 8000,
+      zoneSeconds: { z1: 300, z2: 900, z3: 300, z4: 450, z5: 450 },
+      hrDriftPct: 5.8, // >= 5 without explicit driftStartKm -> fallback km_mark
+      recoveryHours: 40,
+      isEstimated: false,
+      appMode: 'training',
+      matchStatus: 'linked',
+      plannedSession: {
+        sessionType: 'interval',
+        title: 'VO2max 5x1K',
+        targetDistanceM: 8000,
+        targetDurationSec: 2400,
+        targetLoad: 85,
+      },
+    });
+    expect(interval.verdict).toBe('on_plan');
+    expect(interval.drift_annotation?.detected).toBe(true);
+    expect(interval.drift_annotation?.km_mark).toBe(4.4);
+
+    const race = evaluateImpactAnalysis({
+      load: 95,
+      atlBefore: 60,
+      movingSec: 2500,
+      distanceM: 10000,
+      zoneSeconds: { z1: 0, z2: 100, z3: 600, z4: 1200, z5: 600 },
+      hrDriftPct: null,
+      recoveryHours: 48,
+      isEstimated: false,
+      appMode: 'training',
+      matchStatus: 'linked',
+      plannedSession: {
+        sessionType: 'race',
+        title: '10K Race',
+        targetDistanceM: 10000,
+        targetDurationSec: 2500,
+      },
+    });
+    expect(race.level).toBe('sangat_berat');
+    expect(race.verdict).toBe('on_plan');
+    expect(race.summary).toContain('Durasi singkat tanpa evaluasi HR drift');
+
+    const restExtra = evaluateImpactAnalysis({
+      load: 20,
+      atlBefore: 40,
+      movingSec: 900,
+      distanceM: 2500,
+      zoneSeconds: { z1: 900, z2: 0, z3: 0, z4: 0, z5: 0 },
+      hrDriftPct: null,
+      recoveryHours: 10,
+      isEstimated: false,
+      appMode: 'training',
+      matchStatus: 'linked',
+      plannedSession: {
+        sessionType: 'rest',
+      },
+    });
+    expect(restExtra.verdict).toBe('extra');
+  });
 });

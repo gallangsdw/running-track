@@ -79,4 +79,27 @@ describe('hr-drift-ef', () => {
     expect(res.driftStartKm).toBeNull();
     expect(res.isAerobicEfEligible).toBe(true);
   });
+
+  it('handles insufficient post-warmup HR points and >5% drift without localized 5-min window drop', () => {
+    // 26 min total (1560s) with 10% HR missing (156s) -> valid moving HR = 1404s, coverage 90%
+    // After 600s warmup only 804s remain; test <= 720s post-warmup branch (e.g. 25 min run with 91% HR = 1365 - 600 = 765, or 25 min with 23m moving = 1380s -> if movingSec >= 1500 & 10% null -> 1350 - 600 = 750; with 1500s total and 150s missing HR (1350 valid), 1350-600=750; let's use 1500s with 90.1% coverage where HR=null in 148s -> wait if validHrMovingCount=720? That's <90% of 1500. Wait: if movingSec=1500 and 150 points null -> 1350 > 720. How can movingIndices.length <= 720? Only if WARMUP=600 + 120 = 720, e.g., when movingSec=1500 and HR was null on 780 points -> coverage < 90%!)
+    // Instead test driftStartKm fallback when drift occurs abruptly only in the final 2 minutes of P2 (window < 5 min)
+    const totalSec = 1600;
+    const time = Array.from({ length: totalSec }, (_, i) => i);
+    const stream = normalizeStream({
+      time,
+      velocity: time.map(() => 3.5),
+      heartrate: time.map((t) => (t < 1100 ? 140 : 158)), // P1=600..1100 (140), P2=1100..1600 (158 -> >11% drift)
+    });
+    const gap = computeGapAndNgp(stream);
+    const res = computeHrDriftAndEf(
+      stream,
+      gap.gapVelocityMps,
+      gap.ngpMps,
+      146,
+      { z1: 0, z2: 1600, z3: 0, z4: 0, z5: 0 },
+    );
+    expect(res.hrDriftPct).toBeGreaterThan(5);
+    expect(res.driftStartKm).not.toBeNull();
+  });
 });

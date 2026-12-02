@@ -34,7 +34,7 @@ export class InternalCronController {
   @ApiHeader({
     name: 'x-cron-secret',
     required: true,
-    description: 'Internal API key (INTERNAL_CRON_SECRET)',
+    description: 'Internal API key (INTERNAL_CRON_SECRET / CRON_API_KEY)',
   })
   @ApiBody({ type: DailyCronDto, required: false })
   @ApiOkResponse({ description: 'Daily cron berhasil dijalankan' })
@@ -42,10 +42,11 @@ export class InternalCronController {
     @Headers('x-cron-secret') secret: string | undefined,
     @Body() body?: DailyCronDto,
   ) {
-    const expected = process.env.INTERNAL_CRON_SECRET;
+    const expected =
+      process.env.INTERNAL_CRON_SECRET || process.env.CRON_API_KEY;
     if (!expected) {
       throw new ServiceUnavailableException(
-        'INTERNAL_CRON_SECRET belum dikonfigurasi.',
+        'INTERNAL_CRON_SECRET / CRON_API_KEY belum dikonfigurasi.',
       );
     }
 

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { PlanService } from './plan.service';
+import { PlanService, toWibDateString } from './plan.service';
 
 describe('PlanService', () => {
   it('enforces Norwegian safety guard unless confirmRisk is true', async () => {
@@ -133,5 +133,50 @@ describe('PlanService', () => {
       blocksToCompleted: 1,
       sessionsMarkedNeedsConfirmation: 2,
     });
+  });
+
+  it('converts UTC timestamps to WIB calendar dates (UTC+7)', () => {
+    // 2026-12-07 22:30 UTC == 2026-12-08 05:30 WIB
+    expect(toWibDateString(new Date('2026-12-07T22:30:00Z'))).toBe('2026-12-08');
+  });
+
+  it('rejects resolveMissedSession for rest or already-completed sessions', async () => {
+    const restSession = {
+      id: '11111111-1111-1111-1111-111111111111',
+      sessionType: 'rest',
+      status: 'scheduled',
+      linkedActivityId: null,
+    };
+    const completedSession = {
+      id: '22222222-2222-2222-2222-222222222222',
+      sessionType: 'threshold',
+      status: 'completed',
+      linkedActivityId: '33333333-3333-3333-3333-333333333333',
+    };
+
+    let call = 0;
+    const select = vi.fn().mockImplementation(() => {
+      call += 1;
+      const row = call === 1 ? restSession : completedSession;
+      return {
+        from: () => ({
+          where: () => ({
+            limit: vi.fn().mockResolvedValue([row]),
+          }),
+        }),
+      };
+    });
+
+    const service = new PlanService(
+      { db: { select } } as never,
+      { resolveAppMode: vi.fn() } as never,
+    );
+
+    await expect(
+      service.resolveMissedSession('u1', restSession.id, 'skip'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.resolveMissedSession('u1', completedSession.id, 'shift'),
+    ).rejects.toThrow(BadRequestException);
   });
 });

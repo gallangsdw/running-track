@@ -66,4 +66,62 @@ describe('Plan Engine — auto-match', () => {
     expect(restRes.linkedActivityId).toBeNull();
     expect(restRes.extraActivityIds).toEqual(['act-1']);
   });
+
+  it('handles empty candidates, null targets/zones, interval/race zones, and deterministic tie-breaks', () => {
+    const emptyRes = resolveDayActivityMatches(
+      {
+        id: 's-empty',
+        sessionType: 'easy',
+        targetDistanceM: 8000,
+        targetDurationSec: 2700,
+      },
+      [],
+    );
+    expect(emptyRes.linkedActivityId).toBeNull();
+    expect(emptyRes.extraActivityIds).toEqual([]);
+
+    const intervalScore = computeMatchScore(
+      {
+        id: 'act-int',
+        distanceM: 9000,
+        movingSec: 2700,
+        zoneSeconds: { z1: 300, z2: 600, z3: 300, z4: 900, z5: 600 },
+      },
+      {
+        id: 's-int',
+        sessionType: 'interval',
+        targetDistanceM: null,
+        targetDurationSec: null,
+      },
+    );
+    expect(intervalScore.distanceFit).toBe(0.5);
+    expect(intervalScore.durationFit).toBe(0.5);
+    expect(intervalScore.zoneFit).toBeCloseTo(1500 / 2700, 3);
+
+    const raceRes = resolveDayActivityMatches(
+      {
+        id: 's-race',
+        sessionType: 'race',
+        targetDistanceM: 10_000,
+        targetDurationSec: 3000,
+      },
+      [
+        {
+          id: 'b-act',
+          distanceM: 10_000,
+          movingSec: 3000,
+          zoneSeconds: { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 },
+        },
+        {
+          id: 'a-act',
+          distanceM: 10_000,
+          movingSec: 3000,
+          zoneSeconds: null,
+        },
+      ],
+    );
+    // Both score 0.90; tie-break sorts by activityId ascending -> 'a-act'
+    expect(raceRes.linkedActivityId).toBe('a-act');
+    expect(raceRes.extraActivityIds).toEqual(['b-act']);
+  });
 });

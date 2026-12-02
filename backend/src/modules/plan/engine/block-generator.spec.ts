@@ -138,5 +138,34 @@ describe('Plan Engine — block-generator', () => {
       'taper',
       'recovery',
     ]);
+
+    // 1-week block & fallback without thresholdPaceSec/targetTimeSec/vdot
+    const oneWeek = generateTrainingBlock({
+      ...baseInput,
+      startDate: '2026-03-23',
+      eventDate: '2026-03-29',
+      targetTimeSec: null,
+      thresholdPaceSec: null,
+      vdot: null,
+    });
+    expect(oneWeek.phases.map((p) => p.phase)).toEqual(['taper', 'recovery']);
+
+    // 3-week block where eventDate lands on idx 0 of final week -> H-1 must NOT be quality
+    const crossWeekRace = generateTrainingBlock({
+      ...baseInput,
+      startDate: '2026-01-05',
+      eventDate: '2026-01-19', // 15 days -> week 3 starts 2026-01-19 (idx 0)
+    });
+    expect(crossWeekRace.phases.map((p) => p.phase)).toEqual([
+      'base',
+      'build',
+      'taper',
+      'recovery',
+    ]);
+    const hMinus1 = crossWeekRace.sessions.find(
+      (s) => s.scheduledDate === '2026-01-18',
+    );
+    expect(hMinus1).toBeDefined();
+    expect(isQualitySessionType(hMinus1!.sessionType)).toBe(false);
   });
 });

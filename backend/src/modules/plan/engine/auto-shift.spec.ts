@@ -104,4 +104,53 @@ describe('Plan Engine — auto-shift', () => {
     expect(res.shifted).toBe(false);
     expect(res.targetSessionId).toBeNull();
   });
+
+  it('rejects missing/rest/race sessions and trims neighbor easy sessions when adding load', () => {
+    const sessions: ShiftableSession[] = [
+      makeSession({
+        id: 's-rest',
+        scheduledDate: '2026-02-01',
+        sessionType: 'rest',
+      }),
+      makeSession({
+        id: 's-race',
+        scheduledDate: '2026-02-10',
+        sessionType: 'race',
+      }),
+      makeSession({
+        id: 's-thr',
+        scheduledDate: '2026-02-02',
+        sessionType: 'threshold',
+        targetDistanceM: 12_000,
+        notes: 'Pace target',
+        status: 'needs_confirmation',
+      }),
+      makeSession({
+        id: 's-slot',
+        scheduledDate: '2026-02-04',
+        sessionType: 'rest',
+        targetDistanceM: null,
+        targetDurationSec: null,
+      }),
+      makeSession({
+        id: 's-easy',
+        scheduledDate: '2026-02-05',
+        sessionType: 'easy',
+        targetDistanceM: 10_000,
+        targetDurationSec: 3600,
+        targetLoad: 60,
+      }),
+    ];
+
+    expect(computeAutoShift(sessions, 'missing-id', '2026-02-03').shifted).toBe(false);
+    expect(computeAutoShift(sessions, 's-rest', '2026-02-03').shifted).toBe(false);
+    expect(computeAutoShift(sessions, 's-race', '2026-02-03').shifted).toBe(false);
+
+    const shifted = computeAutoShift(sessions, 's-thr', '2026-02-03');
+    expect(shifted.shifted).toBe(true);
+    expect(shifted.shiftedToDate).toBe('2026-02-04');
+    const trimmedEasy = shifted.updatedSessions.find((s) => s.id === 's-easy');
+    expect(trimmedEasy?.targetDistanceM).toBe(3000);
+    expect(trimmedEasy?.targetDurationSec).toBe(1080);
+  });
 });

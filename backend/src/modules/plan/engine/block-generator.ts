@@ -148,7 +148,7 @@ function getMethodologyQualityTypes(
       }
       return ['threshold', 'long'];
     case 'polarized':
-      return phase === 'base' ? ['interval', 'long'] : ['interval', 'long'];
+      return ['interval', 'long'];
     case 'pyramidal':
       return phase === 'peak'
         ? ['threshold', 'interval', 'long']
@@ -224,8 +224,13 @@ function assignWeekSessionTypes(
     }
   }
 
+  const dayBeforeEventDate = addDaysUtc(eventDate, -1);
+
   const canPlaceQualityAt = (idx: number): boolean => {
     if (result[idx].type === 'rest' || result[idx].type === 'race') {
+      return false;
+    }
+    if (weekDates[idx] === dayBeforeEventDate) {
       return false;
     }
     if (idx === 0 && previousDayWasQuality) {

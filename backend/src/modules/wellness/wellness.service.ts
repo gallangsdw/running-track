@@ -222,6 +222,10 @@ export class WellnessService {
         )
         .limit(1);
 
+      const todayWibDate = new Date(now.getTime() + 7 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+
       const [nextSession] = activeBlock
         ? await db
             .select()
@@ -229,7 +233,7 @@ export class WellnessService {
             .where(
               and(
                 eq(plannedSessions.blockId, activeBlock.id),
-                gte(plannedSessions.scheduledDate, todayDate),
+                gte(plannedSessions.scheduledDate, todayWibDate),
                 eq(plannedSessions.status, 'scheduled'),
               ),
             )
@@ -242,7 +246,7 @@ export class WellnessService {
             0,
             Math.ceil(
               (Date.parse(`${activeBlock.eventDate}T00:00:00Z`) -
-                Date.parse(`${todayDate}T00:00:00Z`)) /
+                Date.parse(`${todayWibDate}T00:00:00Z`)) /
                 86_400_000,
             ),
           )

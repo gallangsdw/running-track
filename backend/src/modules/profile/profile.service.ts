@@ -231,6 +231,8 @@ export class ProfileService {
       .from(activities)
       .where(eq(activities.userId, userId));
 
+    await db.delete(users).where(eq(users.id, userId));
+
     if (this.streamStorage) {
       for (const row of streamRows) {
         if (row.streamR2Key) {
@@ -240,8 +242,6 @@ export class ProfileService {
         }
       }
     }
-
-    await db.delete(users).where(eq(users.id, userId));
 
     return {
       deleted: true,

@@ -253,15 +253,18 @@ export class IngestionService {
     }
 
     if (processedActivityIds.length > 0) {
-      if (this.planService) {
-        await this.planService.autoMatchActivitiesForUser(
-          userId,
-          processedActivityIds,
-        );
-      }
+      const matchedAffectedIds = this.planService
+        ? await this.planService.autoMatchActivitiesForUser(
+            userId,
+            processedActivityIds,
+          )
+        : processedActivityIds;
+      const impactRecomputeIds = Array.from(
+        new Set([...processedActivityIds, ...matchedAffectedIds]),
+      );
       await this.metricsService.recomputeUserDailyWellnessAndImpacts(
         userId,
-        processedActivityIds,
+        impactRecomputeIds,
         driftStartKmByActivityId,
       );
     }

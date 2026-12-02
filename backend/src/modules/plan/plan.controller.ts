@@ -29,6 +29,7 @@ import {
   StartPauseDto,
   UpdateSessionDto,
   createBlockSchema,
+  currentPlanQuerySchema,
   previewBlockSchema,
   resolveMissedSessionSchema,
   startPauseSchema,
@@ -58,7 +59,11 @@ export class PlanController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    return this.planService.getCurrentPlan(user.userId, { from, to });
+    const query = parseWithZod(currentPlanQuerySchema, {
+      from: from || undefined,
+      to: to || undefined,
+    });
+    return this.planService.getCurrentPlan(user.userId, query);
   }
 
   @Post('blocks/preview')

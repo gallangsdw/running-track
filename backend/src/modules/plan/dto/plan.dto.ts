@@ -3,6 +3,11 @@ import { z } from 'zod';
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+export const currentPlanQuerySchema = z.object({
+  from: z.string().regex(DATE_REGEX, 'Format tanggal from harus YYYY-MM-DD').optional(),
+  to: z.string().regex(DATE_REGEX, 'Format tanggal to harus YYYY-MM-DD').optional(),
+});
+
 export const previewBlockSchema = z.object({
   eventName: z.string().trim().min(1).max(120),
   eventDistanceM: z.number().int().min(1000).max(200_000),

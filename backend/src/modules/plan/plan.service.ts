@@ -46,8 +46,14 @@ import {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const WIB_OFFSET_MS = 7 * 3_600_000;
+
+export function toWibDateString(date: Date): string {
+  return new Date(date.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
 function getTodayWibDate(): string {
-  return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  return toWibDateString(new Date());
 }
 
 @Injectable()
@@ -210,7 +216,7 @@ export class PlanService {
           targetTimeSec: dto.targetTimeSec
             ? Math.round(dto.targetTimeSec)
             : null,
-          methodology: dto.methodology,
+          methodology: input.methodology,
           status: 'active',
           recoveryEndDate: generated.recoveryEndDate,
         })
@@ -451,6 +457,18 @@ export class PlanService {
       throw new NotFoundException('Sesi latihan tidak ditemukan.');
     }
 
+    if (session.sessionType === 'rest') {
+      throw new BadRequestException(
+        'Sesi istirahat (rest) tidak memerlukan resolusi missed session.',
+      );
+    }
+
+    if (session.status === 'completed' || session.linkedActivityId !== null) {
+      throw new BadRequestException(
+        'Sesi yang sudah selesai atau tertaut aktivitas tidak dapat diubah via resolve-missed.',
+      );
+    }
+
     if (action === 'skip') {
       const [updated] = await db
         .update(plannedSessions)
@@ -613,8 +631,39 @@ export class PlanService {
       status: string;
     }>;
 
+    const currentSessions = await db
+      .select()
+      .from(plannedSessions)
+      .where(eq(plannedSessions.blockId, row.revision.blockId));
+    const currentById = new Map(currentSessions.map((s) => [s.id, s]));
+
+    const toRestore = snapshot.filter((snap) => {
+      const curr = currentById.get(snap.id);
+      if (!curr) return false;
+      const differs =
+        curr.sessionType !== snap.sessionType ||
+        curr.title !== snap.title ||
+        curr.targetDistanceM !== snap.targetDistanceM ||
+        curr.targetDurationSec !== snap.targetDurationSec ||
+        curr.targetPaceMinSec !== snap.targetPaceMinSec ||
+        curr.targetPaceMaxSec !== snap.targetPaceMaxSec ||
+        curr.targetHrMin !== snap.targetHrMin ||
+        curr.targetHrMax !== snap.targetHrMax ||
+        curr.targetLoad !== snap.targetLoad ||
+        curr.notes !== snap.notes ||
+        curr.status !== snap.status ||
+        JSON.stringify(curr.segments) !== JSON.stringify(snap.segments);
+
+      if (differs && (curr.status === 'completed' || curr.linkedActivityId !== null)) {
+        throw new BadRequestException(
+          'Tidak dapat membatalkan revisi karena sesi hasil pergeseran sudah selesai/tertaut aktivitas.',
+        );
+      }
+      return differs;
+    });
+
     await db.transaction(async (tx) => {
-      for (const snap of snapshot) {
+      for (const snap of toRestore) {
         await tx
           .update(plannedSessions)
           .set({
@@ -648,7 +697,7 @@ export class PlanService {
     return {
       undone: true,
       revisionId,
-      restoredCount: snapshot.length,
+      restoredCount: toRestore.length,
     };
   }
 
@@ -785,12 +834,14 @@ export class PlanService {
 
   /**
    * Hook Auto-Match saat aktivitas baru masuk dari IngestionService (TRD §5.2).
+   * Mengembalikan seluruh ID aktivitas yang terdampak (termasuk aktivitas lama di hari sama
+   * yang berubah statusnya) agar Impact Engine menghitung ulang seluruhnya.
    */
   async autoMatchActivitiesForUser(
     userId: string,
     activityIds: string[],
-  ): Promise<void> {
-    if (activityIds.length === 0) return;
+  ): Promise<string[]> {
+    if (activityIds.length === 0) return [];
     const db = this.databaseService.db;
 
     const appMode = await this.metricsService.resolveAppMode(userId);
@@ -804,7 +855,7 @@ export class PlanService {
             inArray(activities.id, activityIds),
           ),
         );
-      return;
+      return activityIds;
     }
 
     const [activeBlock] = await db
@@ -818,7 +869,7 @@ export class PlanService {
       )
       .limit(1);
 
-    if (!activeBlock) return;
+    if (!activeBlock) return activityIds;
 
     const targetActs = await db
       .select({
@@ -831,12 +882,13 @@ export class PlanService {
       );
 
     const uniqueDates = Array.from(
-      new Set(targetActs.map((a) => a.startedAt.toISOString().slice(0, 10))),
+      new Set(targetActs.map((a) => toWibDateString(a.startedAt))),
     );
+    const affectedIds = new Set<string>(activityIds);
 
     for (const dateStr of uniqueDates) {
-      const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
-      const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
+      const dayStart = new Date(`${dateStr}T00:00:00.000+07:00`);
+      const dayEnd = new Date(`${dateStr}T23:59:59.999+07:00`);
 
       const [daySessions, dayActivities] = await Promise.all([
         db
@@ -846,6 +898,11 @@ export class PlanService {
             and(
               eq(plannedSessions.blockId, activeBlock.id),
               eq(plannedSessions.scheduledDate, dateStr),
+              inArray(plannedSessions.status, [
+                'scheduled',
+                'needs_confirmation',
+                'completed',
+              ]),
             ),
           )
           .limit(1),
@@ -865,6 +922,10 @@ export class PlanService {
             ),
           ),
       ]);
+
+      for (const act of dayActivities) {
+        affectedIds.add(act.id);
+      }
 
       const daySession = daySessions[0] ?? null;
       const resolution = resolveDayActivityMatches(
@@ -909,6 +970,8 @@ export class PlanService {
         }
       });
     }
+
+    return Array.from(affectedIds);
   }
 
   /**

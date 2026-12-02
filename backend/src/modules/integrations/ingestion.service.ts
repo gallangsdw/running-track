@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
@@ -7,7 +7,9 @@ import {
   activityLaps,
   dailyWellness,
 } from '../../database/schema';
+import { GearService } from '../gear/gear.service';
 import { MetricsService } from '../metrics/metrics.service';
+import { PlanService } from '../plan/plan.service';
 import { isFuzzyDuplicate } from './ingestion.utils';
 import {
   RawActivityPayload,
@@ -32,6 +34,8 @@ export class IngestionService {
     @Inject(DatabaseService) private readonly databaseService: DatabaseService,
     @Inject(STREAM_STORAGE) private readonly streamStorage: StreamStorage,
     @Inject(MetricsService) private readonly metricsService: MetricsService,
+    @Optional() @Inject(PlanService) private readonly planService?: PlanService,
+    @Optional() @Inject(GearService) private readonly gearService?: GearService,
   ) {}
 
   async ingestActivities(
@@ -49,6 +53,7 @@ export class IngestionService {
 
     const userConfig = await this.metricsService.loadUserMetricsConfig(userId);
     const processedActivityIds: string[] = [];
+    const newlyInsertedForGear: Array<{ id: string; distanceM: number }> = [];
     const driftStartKmByActivityId = new Map<string, number | null>();
 
     for (const payload of payloads) {
@@ -225,6 +230,10 @@ export class IngestionService {
           metrics.detectedPbs,
         );
         processedActivityIds.push(activityId);
+        newlyInsertedForGear.push({
+          id: activityId,
+          distanceM: metrics.distanceM,
+        });
         driftStartKmByActivityId.set(activityId, metrics.driftStartKm);
         inserted += 1;
       } catch (error) {
@@ -236,7 +245,20 @@ export class IngestionService {
       }
     }
 
+    if (newlyInsertedForGear.length > 0 && this.gearService) {
+      await this.gearService.attachDefaultShoeToActivities(
+        userId,
+        newlyInsertedForGear,
+      );
+    }
+
     if (processedActivityIds.length > 0) {
+      if (this.planService) {
+        await this.planService.autoMatchActivitiesForUser(
+          userId,
+          processedActivityIds,
+        );
+      }
       await this.metricsService.recomputeUserDailyWellnessAndImpacts(
         userId,
         processedActivityIds,

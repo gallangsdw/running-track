@@ -565,7 +565,7 @@ export function generateTrainingBlock(
       if (slot.type === 'threshold' || slot.type === 'interval') return 1.15;
       return 0.85;
     });
-    const totalWeight = weights.reduce((s, v) => s + v, 0);
+    const totalWeight = weights.reduce<number>((s, v) => s + v, 0);
     const hasRace = activeRunSlots.some((s) => s.type === 'race');
     const nonRaceBudgetM = hasRace
       ? Math.max(0, weekDistanceM - input.eventDistanceM)

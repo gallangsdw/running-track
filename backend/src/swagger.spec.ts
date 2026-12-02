@@ -4,6 +4,15 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from './app.module';
 import { UpdateActivityDto } from './modules/activities/dto/activities.dto';
+import { CreateGearDto, UpdateGearDto } from './modules/gear/dto/gear.dto';
+import {
+  CreateBlockDto,
+  DailyCronDto,
+  PreviewBlockDto,
+  ResolveMissedSessionDto,
+  StartPauseDto,
+  UpdateSessionDto,
+} from './modules/plan/dto/plan.dto';
 import {
   HomeTilePrefsDto,
   UpdateProfileSettingsDto,
@@ -44,12 +53,32 @@ describe('OpenAPI / Swagger & Nest DI metadata (esbuild / tsx safe)', () => {
     expect(paths).toContain('/api/v1/performance/overview');
     expect(paths).toContain('/api/v1/performance/pbs');
     expect(paths).toContain('/api/v1/profile/settings');
+    expect(paths).toContain('/api/v1/plan/current');
+    expect(paths).toContain('/api/v1/plan/blocks/preview');
+    expect(paths).toContain('/api/v1/plan/blocks');
+    expect(paths).toContain('/api/v1/plan/sessions/{id}');
+    expect(paths).toContain('/api/v1/plan/sessions/{id}/resolve-missed');
+    expect(paths).toContain('/api/v1/plan/revisions/{id}/undo');
+    expect(paths).toContain('/api/v1/plan/pause');
+    expect(paths).toContain('/api/v1/plan/pause/end');
+    expect(paths).toContain('/api/v1/plan/races');
+    expect(paths).toContain('/api/v1/internal/cron/daily');
+    expect(paths).toContain('/api/v1/gears');
+    expect(paths).toContain('/api/v1/gears/{id}');
 
     // Verify DTO schemas exist without crashing on esbuild missing design:type
     const schemas = document.components?.schemas ?? {};
     expect(schemas[UpdateActivityDto.name]).toBeDefined();
     expect(schemas[HomeTilePrefsDto.name]).toBeDefined();
     expect(schemas[UpdateProfileSettingsDto.name]).toBeDefined();
+    expect(schemas[PreviewBlockDto.name]).toBeDefined();
+    expect(schemas[CreateBlockDto.name]).toBeDefined();
+    expect(schemas[UpdateSessionDto.name]).toBeDefined();
+    expect(schemas[ResolveMissedSessionDto.name]).toBeDefined();
+    expect(schemas[StartPauseDto.name]).toBeDefined();
+    expect(schemas[DailyCronDto.name]).toBeDefined();
+    expect(schemas[CreateGearDto.name]).toBeDefined();
+    expect(schemas[UpdateGearDto.name]).toBeDefined();
 
     await ctx.close();
   });

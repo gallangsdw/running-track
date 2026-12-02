@@ -65,6 +65,8 @@ describe('OpenAPI / Swagger & Nest DI metadata (esbuild / tsx safe)', () => {
     expect(paths).toContain('/api/v1/internal/cron/daily');
     expect(paths).toContain('/api/v1/gears');
     expect(paths).toContain('/api/v1/gears/{id}');
+    expect(paths).toContain('/api/v1/account/export');
+    expect(paths).toContain('/api/v1/account');
 
     // Verify DTO schemas exist without crashing on esbuild missing design:type
     const schemas = document.components?.schemas ?? {};

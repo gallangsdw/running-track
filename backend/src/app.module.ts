@@ -9,6 +9,7 @@ import { ImpactModule } from './modules/impact/impact.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
 import { PlanModule } from './modules/plan/plan.module';
+import { ProfileModule } from './modules/profile/profile.module';
 import { WellnessModule } from './modules/wellness/wellness.module';
 
 @Module({
@@ -25,6 +26,7 @@ import { WellnessModule } from './modules/wellness/wellness.module';
     PlanModule,
     ActivitiesModule,
     WellnessModule,
+    ProfileModule,
     GearModule,
   ],
   controllers: [HealthController],

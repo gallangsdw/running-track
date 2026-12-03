@@ -1,0 +1,75 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:running_track/core/database/app_database.dart';
+
+void main() {
+  late AppDatabase db;
+
+  setUp(() {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('menyimpan dan membaca HomeSummary JSON dari Drift cache', () async {
+    expect(await db.getHomeSummaryJson(), isNull);
+
+    await db.saveHomeSummaryJson('{"appMode":"free"}');
+    expect(await db.getHomeSummaryJson(), '{"appMode":"free"}');
+
+    await db.saveHomeSummaryJson('{"appMode":"training"}');
+    expect(await db.getHomeSummaryJson(), '{"appMode":"training"}');
+  });
+
+  test('upsertActivitySummaries menjaga urutan terbaru dan paginasi', () async {
+    final t1 = DateTime.utc(2026, 12, 1, 6, 0);
+    final t2 = DateTime.utc(2026, 12, 2, 6, 0);
+    final t3 = DateTime.utc(2026, 12, 3, 6, 0);
+
+    await db.upsertActivitySummaries([
+      (id: 'a1', startedAt: t1, summaryJson: '{"id":"a1"}'),
+      (id: 'a3', startedAt: t3, summaryJson: '{"id":"a3"}'),
+      (id: 'a2', startedAt: t2, summaryJson: '{"id":"a2"}'),
+    ]);
+
+    final page0 = await db.getRecentActivitiesJson(limit: 2, offset: 0);
+    expect(page0, ['{"id":"a3"}', '{"id":"a2"}']);
+
+    final page1 = await db.getRecentActivitiesJson(limit: 2, offset: 2);
+    expect(page1, ['{"id":"a1"}']);
+  });
+
+  test('saveActivityDetailJson tidak menimpa summaryJson saat detail disimpan', () async {
+    final t = DateTime.utc(2026, 12, 3, 6, 0);
+    await db.upsertActivitySummaries([
+      (id: 'a1', startedAt: t, summaryJson: '{"id":"a1","summary":true}'),
+    ]);
+    await db.saveActivityDetailJson('a1', t, '{"id":"a1","detail":true}');
+
+    final summaries = await db.getRecentActivitiesJson(limit: 1);
+    final detail = await db.getActivityDetailJson('a1');
+    expect(summaries.first, '{"id":"a1","summary":true}');
+    expect(detail, '{"id":"a1","detail":true}');
+  });
+
+  test('saveActivityStreamJson dan clearAllCache membersihkan seluruh tabel', () async {
+    await db.saveHomeSummaryJson('{"appMode":"free"}');
+    await db.saveActivityDetailJson(
+      'a1',
+      DateTime.utc(2026, 12, 3),
+      '{"id":"a1"}',
+    );
+    await db.saveActivityStreamJson('a1', 'mobile', '{"sampleCount":10}');
+
+    expect(await db.getActivityStreamJson('a1'), '{"sampleCount":10}');
+
+    await db.clearAllCache();
+
+    expect(await db.getHomeSummaryJson(), isNull);
+    expect(await db.getRecentActivitiesJson(), isEmpty);
+    expect(await db.getActivityDetailJson('a1'), isNull);
+    expect(await db.getActivityStreamJson('a1'), isNull);
+  });
+}

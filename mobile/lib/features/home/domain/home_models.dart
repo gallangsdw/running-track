@@ -1,0 +1,466 @@
+class ImpactFactor {
+  const ImpactFactor({
+    required this.metric,
+    required this.actual,
+    required this.threshold,
+    required this.status,
+  });
+
+  final String metric;
+  final String actual;
+  final String threshold;
+  final String status;
+
+  factory ImpactFactor.fromJson(Map<String, dynamic> json) {
+    return ImpactFactor(
+      metric: (json['metric'] as String?) ?? '',
+      actual: (json['actual'] as String?) ?? '',
+      threshold: (json['threshold'] as String?) ?? '',
+      status: (json['status'] as String?) ?? 'moderate',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'metric': metric,
+        'actual': actual,
+        'threshold': threshold,
+        'status': status,
+      };
+}
+
+class DriftAnnotation {
+  const DriftAnnotation({
+    required this.detected,
+    this.kmMark,
+    this.note,
+  });
+
+  final bool detected;
+  final num? kmMark;
+  final String? note;
+
+  factory DriftAnnotation.fromJson(Map<String, dynamic> json) {
+    return DriftAnnotation(
+      detected: json['detected'] == true,
+      kmMark: json['km_mark'] as num?,
+      note: json['note'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'detected': detected,
+        if (kmMark != null) 'km_mark': kmMark,
+        if (note != null) 'note': note,
+      };
+}
+
+class ImpactAnalysis {
+  const ImpactAnalysis({
+    required this.level,
+    required this.levelLabel,
+    required this.verdict,
+    required this.verdictLabel,
+    required this.headline,
+    required this.summary,
+    required this.recoveryHours,
+    required this.isEstimated,
+    this.driftAnnotation,
+    required this.factors,
+  });
+
+  final String level;
+  final String levelLabel;
+  final String verdict;
+  final String verdictLabel;
+  final String headline;
+  final String summary;
+  final num recoveryHours;
+  final bool isEstimated;
+  final DriftAnnotation? driftAnnotation;
+  final List<ImpactFactor> factors;
+
+  factory ImpactAnalysis.fromJson(Map<String, dynamic> json) {
+    final rawFactors = json['factors'] as List<dynamic>? ?? const [];
+    final rawDrift = json['drift_annotation'] as Map<String, dynamic>?;
+    return ImpactAnalysis(
+      level: (json['level'] as String?) ?? 'ringan',
+      levelLabel: (json['level_label'] as String?) ?? 'Ringan',
+      verdict: (json['verdict'] as String?) ?? 'extra',
+      verdictLabel: (json['verdict_label'] as String?) ?? 'Tambahan',
+      headline: (json['headline'] as String?) ?? '',
+      summary: (json['summary'] as String?) ?? '',
+      recoveryHours: (json['recovery_hours'] as num?) ?? 0,
+      isEstimated: json['is_estimated'] == true,
+      driftAnnotation:
+          rawDrift != null ? DriftAnnotation.fromJson(rawDrift) : null,
+      factors: rawFactors
+          .whereType<Map<String, dynamic>>()
+          .map(ImpactFactor.fromJson)
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'level': level,
+        'level_label': levelLabel,
+        'verdict': verdict,
+        'verdict_label': verdictLabel,
+        'headline': headline,
+        'summary': summary,
+        'recovery_hours': recoveryHours,
+        'is_estimated': isEstimated,
+        if (driftAnnotation != null)
+          'drift_annotation': driftAnnotation!.toJson(),
+        'factors': factors.map((f) => f.toJson()).toList(),
+      };
+}
+
+class ActivitySummaryItem {
+  const ActivitySummaryItem({
+    required this.id,
+    required this.startedAt,
+    required this.distanceM,
+    required this.elapsedSec,
+    required this.movingSec,
+    this.avgPaceSec,
+    this.avgHr,
+    this.rtss,
+    required this.isEstimated,
+    this.matchStatus,
+    this.impactAnalysis,
+    required this.pbBadges,
+  });
+
+  final String id;
+  final DateTime startedAt;
+  final int distanceM;
+  final int elapsedSec;
+  final int movingSec;
+  final int? avgPaceSec;
+  final int? avgHr;
+  final double? rtss;
+  final bool isEstimated;
+  final String? matchStatus;
+  final ImpactAnalysis? impactAnalysis;
+  final List<String> pbBadges;
+
+  factory ActivitySummaryItem.fromJson(Map<String, dynamic> json) {
+    final rawImpact = json['impactAnalysis'] as Map<String, dynamic>?;
+    final rawPbs = json['pbBadges'] as List<dynamic>? ?? const [];
+    return ActivitySummaryItem(
+      id: json['id'] as String,
+      startedAt: DateTime.parse(json['startedAt'].toString()),
+      distanceM: (json['distanceM'] as num?)?.round() ?? 0,
+      elapsedSec: (json['elapsedSec'] as num?)?.round() ?? 0,
+      movingSec: (json['movingSec'] as num?)?.round() ?? 0,
+      avgPaceSec: (json['avgPaceSec'] as num?)?.round(),
+      avgHr: (json['avgHr'] as num?)?.round(),
+      rtss: (json['rtss'] as num?)?.toDouble(),
+      isEstimated: json['isEstimated'] == true,
+      matchStatus: json['matchStatus'] as String?,
+      impactAnalysis:
+          rawImpact != null ? ImpactAnalysis.fromJson(rawImpact) : null,
+      pbBadges: rawPbs.map((e) => e.toString()).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'startedAt': startedAt.toIso8601String(),
+        'distanceM': distanceM,
+        'elapsedSec': elapsedSec,
+        'movingSec': movingSec,
+        if (avgPaceSec != null) 'avgPaceSec': avgPaceSec,
+        if (avgHr != null) 'avgHr': avgHr,
+        if (rtss != null) 'rtss': rtss,
+        'isEstimated': isEstimated,
+        if (matchStatus != null) 'matchStatus': matchStatus,
+        if (impactAnalysis != null) 'impactAnalysis': impactAnalysis!.toJson(),
+        'pbBadges': pbBadges,
+      };
+}
+
+class HomeReadinessTile {
+  const HomeReadinessTile({
+    this.score,
+    this.status,
+    required this.statusLabel,
+  });
+
+  final int? score;
+  final String? status;
+  final String statusLabel;
+
+  factory HomeReadinessTile.fromJson(Map<String, dynamic> json) {
+    return HomeReadinessTile(
+      score: (json['score'] as num?)?.round(),
+      status: json['status'] as String?,
+      statusLabel: (json['statusLabel'] as String?) ?? 'Belum tersedia',
+    );
+  }
+}
+
+class HomeTrainingLoadTile {
+  const HomeTrainingLoadTile({
+    required this.todayLoad,
+    required this.atl,
+    required this.ctl,
+    required this.tsb,
+  });
+
+  final double todayLoad;
+  final double atl;
+  final double ctl;
+  final double tsb;
+
+  factory HomeTrainingLoadTile.fromJson(Map<String, dynamic> json) {
+    return HomeTrainingLoadTile(
+      todayLoad: (json['todayLoad'] as num?)?.toDouble() ?? 0,
+      atl: (json['atl'] as num?)?.toDouble() ?? 0,
+      ctl: (json['ctl'] as num?)?.toDouble() ?? 0,
+      tsb: (json['tsb'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class HomeTiles {
+  const HomeTiles({
+    required this.recoveryHours,
+    required this.readiness,
+    required this.trainingLoad,
+    this.sleepScore,
+  });
+
+  final double recoveryHours;
+  final HomeReadinessTile readiness;
+  final HomeTrainingLoadTile trainingLoad;
+  final int? sleepScore;
+
+  factory HomeTiles.fromJson(Map<String, dynamic> json) {
+    return HomeTiles(
+      recoveryHours: (json['recoveryHours'] as num?)?.toDouble() ?? 0,
+      readiness: HomeReadinessTile.fromJson(
+        (json['readiness'] as Map<String, dynamic>?) ?? const {},
+      ),
+      trainingLoad: HomeTrainingLoadTile.fromJson(
+        (json['trainingLoad'] as Map<String, dynamic>?) ?? const {},
+      ),
+      sleepScore: (json['sleepScore'] as num?)?.round(),
+    );
+  }
+}
+
+class HomeModeBlockInfo {
+  const HomeModeBlockInfo({
+    required this.id,
+    required this.eventName,
+    required this.eventDistanceM,
+    required this.eventDate,
+    this.daysUntilEvent,
+    required this.methodology,
+    required this.status,
+    this.recoveryEndDate,
+  });
+
+  final String id;
+  final String eventName;
+  final int eventDistanceM;
+  final String eventDate;
+  final int? daysUntilEvent;
+  final String methodology;
+  final String status;
+  final String? recoveryEndDate;
+
+  factory HomeModeBlockInfo.fromJson(Map<String, dynamic> json) {
+    return HomeModeBlockInfo(
+      id: (json['id'] as String?) ?? '',
+      eventName: (json['eventName'] as String?) ?? '',
+      eventDistanceM: (json['eventDistanceM'] as num?)?.round() ?? 0,
+      eventDate: (json['eventDate'] as String?) ?? '',
+      daysUntilEvent: (json['daysUntilEvent'] as num?)?.round(),
+      methodology: (json['methodology'] as String?) ?? '',
+      status: (json['status'] as String?) ?? 'active',
+      recoveryEndDate: json['recoveryEndDate'] as String?,
+    );
+  }
+}
+
+class HomeNextSessionInfo {
+  const HomeNextSessionInfo({
+    required this.id,
+    required this.scheduledDate,
+    required this.phase,
+    required this.sessionType,
+    required this.title,
+    this.targetDistanceM,
+    this.targetDurationSec,
+    this.targetPaceMinSec,
+    this.targetPaceMaxSec,
+  });
+
+  final String id;
+  final String scheduledDate;
+  final String phase;
+  final String sessionType;
+  final String title;
+  final int? targetDistanceM;
+  final int? targetDurationSec;
+  final int? targetPaceMinSec;
+  final int? targetPaceMaxSec;
+
+  factory HomeNextSessionInfo.fromJson(Map<String, dynamic> json) {
+    return HomeNextSessionInfo(
+      id: (json['id'] as String?) ?? '',
+      scheduledDate: (json['scheduledDate'] as String?) ?? '',
+      phase: (json['phase'] as String?) ?? 'base',
+      sessionType: (json['sessionType'] as String?) ?? 'easy',
+      title: (json['title'] as String?) ?? 'Sesi Latihan',
+      targetDistanceM: (json['targetDistanceM'] as num?)?.round(),
+      targetDurationSec: (json['targetDurationSec'] as num?)?.round(),
+      targetPaceMinSec: (json['targetPaceMinSec'] as num?)?.round(),
+      targetPaceMaxSec: (json['targetPaceMaxSec'] as num?)?.round(),
+    );
+  }
+}
+
+class ApparelSuggestionItem {
+  const ApparelSuggestionItem({
+    required this.id,
+    required this.name,
+    this.brand,
+  });
+
+  final String id;
+  final String name;
+  final String? brand;
+
+  factory ApparelSuggestionItem.fromJson(Map<String, dynamic> json) {
+    return ApparelSuggestionItem(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      brand: json['brand'] as String?,
+    );
+  }
+}
+
+class HomePauseInfo {
+  const HomePauseInfo({
+    required this.reason,
+    this.plannedEndDate,
+  });
+
+  final String reason;
+  final String? plannedEndDate;
+
+  factory HomePauseInfo.fromJson(Map<String, dynamic> json) {
+    return HomePauseInfo(
+      reason: (json['reason'] as String?) ?? 'busy',
+      plannedEndDate: json['plannedEndDate'] as String?,
+    );
+  }
+}
+
+class HomeModeTile {
+  const HomeModeTile({
+    required this.mode,
+    this.weeklyDistanceM = 0,
+    this.weeklyDurationSec = 0,
+    this.weeklyLoad = 0,
+    this.weeklyRunCount = 0,
+    this.block,
+    this.nextSession,
+    this.apparelSuggestions = const [],
+    this.pause,
+  });
+
+  final String mode;
+  final int weeklyDistanceM;
+  final int weeklyDurationSec;
+  final int weeklyLoad;
+  final int weeklyRunCount;
+  final HomeModeBlockInfo? block;
+  final HomeNextSessionInfo? nextSession;
+  final List<ApparelSuggestionItem> apparelSuggestions;
+  final HomePauseInfo? pause;
+
+  factory HomeModeTile.fromJson(Map<String, dynamic> json) {
+    final mode = (json['mode'] as String?) ?? 'free';
+    final rawBlock = json['block'] as Map<String, dynamic>?;
+    final rawNext = json['nextSession'] as Map<String, dynamic>?;
+    final rawApparel =
+        json['apparelSuggestions'] as List<dynamic>? ?? const [];
+    final rawPause = json['pause'] as Map<String, dynamic>?;
+
+    return HomeModeTile(
+      mode: mode,
+      weeklyDistanceM: (json['weeklyDistanceM'] as num?)?.round() ?? 0,
+      weeklyDurationSec: (json['weeklyDurationSec'] as num?)?.round() ?? 0,
+      weeklyLoad: (json['weeklyLoad'] as num?)?.round() ?? 0,
+      weeklyRunCount: (json['weeklyRunCount'] as num?)?.round() ?? 0,
+      block: rawBlock != null ? HomeModeBlockInfo.fromJson(rawBlock) : null,
+      nextSession:
+          rawNext != null ? HomeNextSessionInfo.fromJson(rawNext) : null,
+      apparelSuggestions: rawApparel
+          .whereType<Map<String, dynamic>>()
+          .map(ApparelSuggestionItem.fromJson)
+          .toList(),
+      pause: rawPause != null ? HomePauseInfo.fromJson(rawPause) : null,
+    );
+  }
+}
+
+class HomeSyncStatus {
+  const HomeSyncStatus({
+    required this.intervalsConnected,
+    this.lastSyncAt,
+  });
+
+  final bool intervalsConnected;
+  final DateTime? lastSyncAt;
+
+  factory HomeSyncStatus.fromJson(Map<String, dynamic> json) {
+    return HomeSyncStatus(
+      intervalsConnected: json['intervalsConnected'] == true,
+      lastSyncAt: json['lastSyncAt'] != null
+          ? DateTime.tryParse(json['lastSyncAt'].toString())
+          : null,
+    );
+  }
+}
+
+class HomeSummary {
+  const HomeSummary({
+    required this.appMode,
+    required this.tiles,
+    required this.modeTile,
+    required this.recentActivities,
+    required this.syncStatus,
+  });
+
+  final String appMode;
+  final HomeTiles tiles;
+  final HomeModeTile modeTile;
+  final List<ActivitySummaryItem> recentActivities;
+  final HomeSyncStatus syncStatus;
+
+  factory HomeSummary.fromJson(Map<String, dynamic> json) {
+    final rawActivities =
+        json['recentActivities'] as List<dynamic>? ?? const [];
+    return HomeSummary(
+      appMode: (json['appMode'] as String?) ?? 'free',
+      tiles: HomeTiles.fromJson(
+        (json['tiles'] as Map<String, dynamic>?) ?? const {},
+      ),
+      modeTile: HomeModeTile.fromJson(
+        (json['modeTile'] as Map<String, dynamic>?) ?? const {},
+      ),
+      recentActivities: rawActivities
+          .whereType<Map<String, dynamic>>()
+          .map(ActivitySummaryItem.fromJson)
+          .toList(),
+      syncStatus: HomeSyncStatus.fromJson(
+        (json['syncStatus'] as Map<String, dynamic>?) ?? const {},
+      ),
+    );
+  }
+}

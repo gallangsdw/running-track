@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
@@ -12,6 +12,7 @@ import {
   userIntegrations,
   userTrainingSettings,
 } from '../../database/schema';
+import { GearService } from '../gear/gear.service';
 import {
   PB_BUCKETS,
   computeRecoveryHours,
@@ -19,6 +20,7 @@ import {
   getReadinessStatusInfo,
 } from '../metrics/engine';
 import { MetricsService } from '../metrics/metrics.service';
+import { SessionType } from '../plan/engine/types';
 
 export type PerformanceRange = '4w' | '3m' | '6m' | '1y';
 
@@ -50,6 +52,7 @@ export class WellnessService {
   constructor(
     @Inject(DatabaseService) private readonly databaseService: DatabaseService,
     @Inject(MetricsService) private readonly metricsService: MetricsService,
+    @Optional() @Inject(GearService) private readonly gearService?: GearService,
   ) {}
 
   async getHomeSummary(userId: string) {
@@ -219,6 +222,10 @@ export class WellnessService {
         )
         .limit(1);
 
+      const todayWibDate = new Date(now.getTime() + 7 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+
       const [nextSession] = activeBlock
         ? await db
             .select()
@@ -226,7 +233,7 @@ export class WellnessService {
             .where(
               and(
                 eq(plannedSessions.blockId, activeBlock.id),
-                gte(plannedSessions.scheduledDate, todayDate),
+                gte(plannedSessions.scheduledDate, todayWibDate),
                 eq(plannedSessions.status, 'scheduled'),
               ),
             )
@@ -239,11 +246,19 @@ export class WellnessService {
             0,
             Math.ceil(
               (Date.parse(`${activeBlock.eventDate}T00:00:00Z`) -
-                Date.parse(`${todayDate}T00:00:00Z`)) /
+                Date.parse(`${todayWibDate}T00:00:00Z`)) /
                 86_400_000,
             ),
           )
         : null;
+
+      const apparelSuggestions =
+        nextSession && this.gearService
+          ? await this.gearService.getApparelSuggestionsForSessionType(
+              userId,
+              nextSession.sessionType as SessionType,
+            )
+          : [];
 
       modeTile = {
         mode: appMode,
@@ -260,6 +275,7 @@ export class WellnessService {
             }
           : null,
         nextSession: nextSession ?? null,
+        apparelSuggestions,
       };
     } else {
       const weeklyDistanceM = weeklyActivities.reduce(

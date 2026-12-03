@@ -15,19 +15,16 @@ final authSessionNotifierProvider = Provider<AuthSessionNotifier>((ref) {
 
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
-    required TokenStorage tokenStorage,
-    required Dio refreshDio,
-    required Dio mainDio,
-    VoidCallback? onSessionExpired,
-  })  : _tokenStorage = tokenStorage,
-        _refreshDio = refreshDio,
-        _mainDio = mainDio,
-        _onSessionExpired = onSessionExpired;
+    required this.tokenStorage,
+    required this.refreshDio,
+    required this.mainDio,
+    this.onSessionExpired,
+  });
 
-  final TokenStorage _tokenStorage;
-  final Dio _refreshDio;
-  final Dio _mainDio;
-  final VoidCallback? _onSessionExpired;
+  final TokenStorage tokenStorage;
+  final Dio refreshDio;
+  final Dio mainDio;
+  final VoidCallback? onSessionExpired;
 
   Completer<String?>? _refreshCompleter;
 
@@ -48,7 +45,7 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
-    final accessToken = await _tokenStorage.readAccessToken();
+    final accessToken = await tokenStorage.readAccessToken();
     if (accessToken != null && accessToken.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $accessToken';
     }
@@ -79,7 +76,7 @@ class AuthInterceptor extends Interceptor {
     try {
       request.extra['_retried'] = true;
       request.headers['Authorization'] = 'Bearer $newAccessToken';
-      final response = await _mainDio.fetch<dynamic>(request);
+      final response = await mainDio.fetch<dynamic>(request);
       handler.resolve(response);
     } on DioException catch (retryErr) {
       handler.next(retryErr);
@@ -96,15 +93,15 @@ class AuthInterceptor extends Interceptor {
     _refreshCompleter = completer;
 
     try {
-      final refreshToken = await _tokenStorage.readRefreshToken();
+      final refreshToken = await tokenStorage.readRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) {
-        await _tokenStorage.clearTokens();
-        _onSessionExpired?.call();
+        await tokenStorage.clearTokens();
+        onSessionExpired?.call();
         completer.complete(null);
-        return completer.future;
+        return null;
       }
 
-      final response = await _refreshDio.post<Map<String, dynamic>>(
+      final response = await refreshDio.post<Map<String, dynamic>>(
         '/auth/refresh',
         data: {'refreshToken': refreshToken},
       );
@@ -113,23 +110,23 @@ class AuthInterceptor extends Interceptor {
       final nextRefresh = data?['refreshToken'] as String?;
 
       if (nextAccess == null || nextRefresh == null) {
-        await _tokenStorage.clearTokens();
-        _onSessionExpired?.call();
+        await tokenStorage.clearTokens();
+        onSessionExpired?.call();
         completer.complete(null);
-        return completer.future;
+        return null;
       }
 
-      await _tokenStorage.saveTokens(
+      await tokenStorage.saveTokens(
         accessToken: nextAccess,
         refreshToken: nextRefresh,
       );
       completer.complete(nextAccess);
-      return completer.future;
+      return nextAccess;
     } catch (_) {
-      await _tokenStorage.clearTokens();
-      _onSessionExpired?.call();
+      await tokenStorage.clearTokens();
+      onSessionExpired?.call();
       completer.complete(null);
-      return completer.future;
+      return null;
     } finally {
       _refreshCompleter = null;
     }

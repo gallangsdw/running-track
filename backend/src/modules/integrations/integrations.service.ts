@@ -13,6 +13,7 @@ import {
   decryptSecret,
   encryptSecret,
 } from '../../common/crypto/encryption.util';
+import { runInBackground } from '../../common/runtime/background.util';
 import { DatabaseService } from '../../database/database.service';
 import { syncJobs, userIntegrations } from '../../database/schema';
 import { splitDateRanges } from './ingestion.utils';
@@ -108,15 +109,17 @@ export class IntegrationsService {
       .returning({ id: syncJobs.id });
 
     const historyDays = Math.min(365, Math.max(1, input.importHistoryDays ?? 365));
-    void this.runInitialImportJob(
-      userId,
-      job.id,
-      {
-        athleteId: verified.athleteId,
-        authMode: 'api_key',
-        apiKey: input.apiKey.trim(),
-      },
-      historyDays,
+    runInBackground(
+      this.runInitialImportJob(
+        userId,
+        job.id,
+        {
+          athleteId: verified.athleteId,
+          authMode: 'api_key',
+          apiKey: input.apiKey.trim(),
+        },
+        historyDays,
+      ),
     );
 
     return {
@@ -391,11 +394,13 @@ export class IntegrationsService {
       }
 
       processedUsers += 1;
-      void this.triggerDeltaSync(integration.userId, 3).catch((error) => {
-        this.logger.error(
-          `Webhook sync gagal untuk user ${integration.userId}: ${(error as Error).message}`,
-        );
-      });
+      runInBackground(
+        this.triggerDeltaSync(integration.userId, 3).catch((error) => {
+          this.logger.error(
+            `Webhook sync gagal untuk user ${integration.userId}: ${(error as Error).message}`,
+          );
+        }),
+      );
     }
 
     return { accepted: true, processedUsers };

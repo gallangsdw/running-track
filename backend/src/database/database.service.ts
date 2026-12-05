@@ -35,10 +35,12 @@ export class DatabaseService implements OnModuleDestroy {
       );
     }
 
+    const isServerless = process.env.VERCEL === '1';
     this.client = postgres(connectionString, {
-      max: 5,
-      idle_timeout: 20,
+      max: isServerless ? 2 : 5,
+      idle_timeout: isServerless ? 10 : 20,
       connect_timeout: 10,
+      ...(isServerless ? { prepare: false } : {}),
     });
     this.dbInstance = drizzle(this.client, { schema });
     this.logger.log('PostgreSQL client initialized.');

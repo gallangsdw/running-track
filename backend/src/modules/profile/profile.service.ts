@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import { runInBackground } from '../../common/runtime/background.util';
 import { DatabaseService } from '../../database/database.service';
 import {
   HomeTilePrefs,
@@ -152,7 +153,7 @@ export class ProfileService {
 
       if (job?.id) {
         recalculationJobId = job.id;
-        void this.metricsService.runRecalculationJob(userId, job.id);
+        runInBackground(this.metricsService.runRecalculationJob(userId, job.id));
       }
     }
 

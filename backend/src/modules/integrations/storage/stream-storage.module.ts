@@ -18,6 +18,10 @@ import { STREAM_STORAGE } from './stream-storage.interface';
         const bucket =
           configService.get<string>('R2_BUCKET')?.trim() ||
           'running-track-streams';
+        const region = configService.get<string>('R2_REGION')?.trim() || 'auto';
+        const forcePathStyle =
+          configService.get<string>('R2_FORCE_PATH_STYLE')?.trim().toLowerCase() ===
+          'true';
 
         if (endpoint && accessKeyId && secretAccessKey) {
           return new R2StreamStorage({
@@ -25,6 +29,8 @@ import { STREAM_STORAGE } from './stream-storage.interface';
             accessKeyId,
             secretAccessKey,
             bucket,
+            region,
+            forcePathStyle,
           });
         }
         return new LocalStreamStorage();

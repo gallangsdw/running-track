@@ -1,0 +1,67 @@
+name: Daily Cron
+
+on:
+  schedule:
+    # 04:00 WIB (UTC+7) setiap hari
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Tanggal target opsional (YYYY-MM-DD, default hari ini WIB)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  trigger-daily-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake up Render API (cold start guard)
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CRON_API_KEY: ${{ secrets.CRON_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${API_BASE_URL}" ] || [ -z "${CRON_API_KEY}" ]; then
+            echo "Error: Repository secrets API_BASE_URL dan CRON_API_KEY wajib diisi." >&2
+            exit 1
+          fi
+
+          BASE_URL="${API_BASE_URL%/}"
+          HEALTH_RESPONSE=$(curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 15 --retry-all-errors --max-time 90 \
+            "${BASE_URL}/api/v1/health")
+
+          echo "API health response: ${HEALTH_RESPONSE}"
+
+      - name: Trigger Running Track Daily Cron API
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CRON_API_KEY: ${{ secrets.CRON_API_KEY }}
+          TARGET_DATE: ${{ github.event.inputs.date }}
+        run: |
+          set -euo pipefail
+
+          BASE_URL="${API_BASE_URL%/}"
+
+          if [ -n "${TARGET_DATE}" ]; then
+            if [[ ! "${TARGET_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "Error: Format input date harus YYYY-MM-DD." >&2
+              exit 1
+            fi
+            PAYLOAD="{\"date\":\"${TARGET_DATE}\"}"
+          else
+            PAYLOAD="{}"
+          fi
+
+          RESPONSE=$(curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 10 --retry-all-errors --max-time 90 \
+            -X POST "${BASE_URL}/api/v1/internal/cron/daily" \
+            -H "x-cron-secret: ${CRON_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}")
+
+          echo "Daily cron response: ${RESPONSE}"

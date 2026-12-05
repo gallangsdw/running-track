@@ -64,6 +64,8 @@ describe('R2StreamStorage (Cloudflare R2 & Supabase Storage S3)', () => {
       region: 'auto',
       endpoint: 'https://account123.r2.cloudflarestorage.com',
       forcePathStyle: false,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: 'r2-key',
         secretAccessKey: 'r2-secret',
@@ -111,11 +113,21 @@ describe('R2StreamStorage (Cloudflare R2 & Supabase Storage S3)', () => {
     const loaded = await storage.getStream('streams/u1/a1.json.gz');
     expect(loaded).toEqual(sample);
 
+    // Transparently decompressed JSON response (e.g., Supabase Storage S3 with ContentEncoding: gzip)
+    sendMock.mockResolvedValueOnce({
+      Body: {
+        transformToByteArray: async () =>
+          new Uint8Array(Buffer.from(JSON.stringify(sample), 'utf8')),
+      },
+    });
+    const loadedPlain = await storage.getStream('streams/u1/a1.json.gz');
+    expect(loadedPlain).toEqual(sample);
+
     sendMock.mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } });
     expect(await storage.getStream('streams/u1/missing.json.gz')).toBeNull();
 
     sendMock.mockResolvedValueOnce({});
     await storage.deleteStream('streams/u1/a1.json.gz');
-    expect(sendMock).toHaveBeenCalledTimes(4);
+    expect(sendMock).toHaveBeenCalledTimes(5);
   });
 });

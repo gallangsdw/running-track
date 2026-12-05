@@ -35,6 +35,8 @@ export class R2StreamStorage implements StreamStorage {
       region: config.region?.trim() || 'auto',
       endpoint: config.endpoint,
       forcePathStyle: config.forcePathStyle ?? false,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -67,7 +69,9 @@ export class R2StreamStorage implements StreamStorage {
         return null;
       }
       const bytes = await response.Body.transformToByteArray();
-      const jsonBuf = await gunzipAsync(Buffer.from(bytes));
+      const buf = Buffer.from(bytes);
+      const isGzipped = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+      const jsonBuf = isGzipped ? await gunzipAsync(buf) : buf;
       return JSON.parse(jsonBuf.toString('utf8')) as ColumnarStreamFile;
     } catch (error) {
       const s3Error = error as {

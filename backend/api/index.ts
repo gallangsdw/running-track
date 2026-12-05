@@ -26,5 +26,9 @@ export default async function handler(
 ): Promise<void> {
   const app = await getApp();
   const fastify = app.getHttpAdapter().getInstance();
-  fastify.server.emit('request', req, res);
+  await new Promise<void>((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    fastify.server.emit('request', req, res);
+  });
 }

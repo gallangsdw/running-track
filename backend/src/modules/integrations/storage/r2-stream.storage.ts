@@ -16,11 +16,14 @@ export interface R2StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
+  region?: string;
+  forcePathStyle?: boolean;
 }
 
 /**
- * Adapter StreamStorage untuk Cloudflare R2 (S3-compatible) menyimpan file
- * columnar JSON terkompresi gzip pada key `streams/{userId}/{activityId}.json.gz`.
+ * Adapter StreamStorage untuk object storage S3-compatible (Cloudflare R2 maupun
+ * Supabase Storage S3) menyimpan file columnar JSON terkompresi gzip pada key
+ * `streams/{userId}/{activityId}.json.gz`.
  */
 export class R2StreamStorage implements StreamStorage {
   private readonly client: S3Client;
@@ -29,8 +32,9 @@ export class R2StreamStorage implements StreamStorage {
   constructor(config: R2StorageConfig) {
     this.bucket = config.bucket;
     this.client = new S3Client({
-      region: 'auto',
+      region: config.region?.trim() || 'auto',
       endpoint: config.endpoint,
+      forcePathStyle: config.forcePathStyle ?? false,
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -66,8 +70,15 @@ export class R2StreamStorage implements StreamStorage {
       const jsonBuf = await gunzipAsync(Buffer.from(bytes));
       return JSON.parse(jsonBuf.toString('utf8')) as ColumnarStreamFile;
     } catch (error) {
-      const name = (error as { name?: string }).name;
-      if (name === 'NoSuchKey' || name === 'NotFound') {
+      const s3Error = error as {
+        name?: string;
+        $metadata?: { httpStatusCode?: number };
+      };
+      if (
+        s3Error.name === 'NoSuchKey' ||
+        s3Error.name === 'NotFound' ||
+        s3Error.$metadata?.httpStatusCode === 404
+      ) {
         return null;
       }
       throw error;

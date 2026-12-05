@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Headers,
+  HttpCode,
+  HttpStatus,
   Inject,
   Post,
   ServiceUnavailableException,
@@ -27,6 +29,7 @@ export class InternalCronController {
   ) {}
 
   @Post('daily')
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
       'Cron harian Tier-1 (04:00 WIB): tandai sesi terlewat & transisi blok active -> recovery -> completed',

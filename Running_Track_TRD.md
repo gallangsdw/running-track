@@ -481,10 +481,10 @@ Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codeg
 
 | Komponen | Layanan Tier 1 | Catatan Teknis Kritis (*Scale-to-Zero Friendly*) |
 |---|---|---|
-| **NestJS API** | **Fly.io** (kredit gratis \$5/bln, region `sin`) atau **Railway Free** | Jalankan via `Dockerfile` standar dengan limit memori aman (`--max-old-space-size=384`). |
+| **NestJS API** | **Vercel Functions** (Hobby Free, Fluid Compute, region `sin1`, tanpa kartu) atau **Fly.io** / **Render Free** | Memisahkan `createApp()` (`bootstrap.ts`) untuk entrypoint `api/index.ts` di Vercel (300s default, `waitUntil` untuk background job) serta tetap kompatibel dengan `Dockerfile` (`--max-old-space-size=384`) untuk migrasi ke VPS. |
 | **PostgreSQL** | **Neon Free** (1 GB, 100 CU-jam/bln, auto-suspend 5 mnt idle) | **Penting:** Jangan jalankan `pg-boss` polling tiap detik agar kuota CU tidak habis saat idle. Pemrosesan berat hanya dipicu saat ada request API, webhook masuk, atau cron harian. |
-| **Stream Storage** | **Cloudflare R2 Free** (10 GB, 0 egress fee) | Cukup untuk puluhan ribu aktivitas GPS+HR terkompresi. |
-| **Cron Harian** | **GitHub Actions Cron** / **Cloudflare Worker Cron** (1×/hari pukul `04:00 WIB`) | Menembak endpoint internal ber-API-key `POST /internal/cron/daily` untuk mengecek hari kosong & meluruhkan status block. |
+| **Stream Storage** | **Supabase Storage Free** (1 GB, S3-compatible `ap-southeast-1` + `forcePathStyle: true` — tanpa kartu) atau **Cloudflare R2 Free** (10 GB, 0 egress fee) | Cukup untuk puluhan ribu aktivitas GPS+HR terkompresi melalui adapter S3 `R2StreamStorage`. |
+| **Cron Harian** | **GitHub Actions Cron** / **Cloudflare Worker Cron** (1×/hari pukul `04:00 WIB`) | Melakukan *wake-up* `GET /api/v1/health` lalu menembak `POST /api/v1/internal/cron/daily` ber-API-key untuk mengecek hari kosong & meluruhkan status block. |
 
 ### 10.2 Jalur Migrasi ke Tier 2 (Saat Dipakai Komunitas Rutin)
 - Ketika komunitas mulai aktif dan membutuhkan pekerja latar 24/7 tanpa *cold start*, pindahkan `Dockerfile` yang sama ke **1 VPS Docker** (2 GB RAM, ~Rp70.000–Rp100.000/bulan) dengan **Docker Compose + Caddy (auto-HTTPS) + PostgreSQL lokal** dan aktifkan worker `pg-boss` penuh untuk antrean impor & recalculation, sambil tetap mempertahankan Cloudflare R2.

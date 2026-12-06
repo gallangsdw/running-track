@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../home/domain/home_models.dart';
@@ -10,6 +11,11 @@ class ActivityInteractiveChart extends StatefulWidget {
   const ActivityInteractiveChart({
     required this.stream,
     required this.activeIndex,
+    this.avgPaceSec,
+    this.avgHr,
+    this.maxHr,
+    this.elevGainM,
+    this.hrDriftPct,
     this.targetPaceMinSec,
     this.targetPaceMaxSec,
     this.driftAnnotation,
@@ -18,6 +24,11 @@ class ActivityInteractiveChart extends StatefulWidget {
 
   final ActivityStream stream;
   final ValueNotifier<int?> activeIndex;
+  final int? avgPaceSec;
+  final int? avgHr;
+  final int? maxHr;
+  final int? elevGainM;
+  final double? hrDriftPct;
   final int? targetPaceMinSec;
   final int? targetPaceMaxSec;
   final DriftAnnotation? driftAnnotation;
@@ -28,8 +39,8 @@ class ActivityInteractiveChart extends StatefulWidget {
 }
 
 class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
-  static const double _chartHeight = 224;
-  static const EdgeInsets _padding = EdgeInsets.fromLTRB(8, 16, 8, 22);
+  static const double _panelHeight = 118;
+  static const EdgeInsets _padding = EdgeInsets.fromLTRB(6, 10, 6, 8);
 
   late _PreparedSeries _prepared;
   int? _lastHapticBoundary;
@@ -115,72 +126,208 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
       );
     }
 
+    final targetPaceAvg = widget.targetPaceMinSec != null
+        ? (widget.targetPaceMaxSec != null
+            ? ((widget.targetPaceMinSec! + widget.targetPaceMaxSec!) / 2).round()
+            : widget.targetPaceMinSec!)
+        : null;
+    final paceSummary = [
+      if (widget.avgPaceSec != null) 'rata ${formatPace(widget.avgPaceSec)}',
+      if (targetPaceAvg != null)
+        'target ${formatPace(targetPaceAvg, includeUnit: false)}',
+    ].join(' · ');
+
+    final hrSummary = [
+      if (widget.avgHr != null) 'rata ${widget.avgHr}',
+      if (widget.maxHr != null) 'maks ${widget.maxHr} bpm',
+    ].join(' · ');
+
+    final elevSummary = 'naik ${formatElevation(widget.elevGainM ?? _prepared.computedElevGain)}';
+
+    final driftLabel = widget.hrDriftPct != null
+        ? 'drift ${widget.hrDriftPct! >= 0 ? '+' : ''}${widget.hrDriftPct!.toStringAsFixed(0)}%'
+        : 'drift';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ChartPanelCard(
+          title: 'PACE',
+          titleColor: t.pace,
+          summary: paceSummary,
+          height: _panelHeight,
+          padding: _padding,
+          onScrub: _updateIndexFromLocalX,
+          onClear: () {
+            widget.activeIndex.value = null;
+            _lastHapticBoundary = null;
+          },
+          staticPainter: _StaticPanelPainter(
+            kind: _PanelKind.pace,
+            series: _prepared,
+            tokens: t,
+            padding: _padding,
+          ),
+          overlayPainter: _PanelScrubberOverlayPainter(
+            kind: _PanelKind.pace,
+            activeIndex: widget.activeIndex,
+            series: _prepared,
+            tokens: t,
+            padding: _padding,
+          ),
+        ),
+        if (_prepared.hasHr) ...[
+          const SizedBox(height: 10),
+          _ChartPanelCard(
+            title: 'DETAK JANTUNG',
+            titleColor: t.hr,
+            summary: hrSummary,
+            height: _panelHeight,
+            padding: _padding,
+            onScrub: _updateIndexFromLocalX,
+            onClear: () {
+              widget.activeIndex.value = null;
+              _lastHapticBoundary = null;
+            },
+            staticPainter: _StaticPanelPainter(
+              kind: _PanelKind.hr,
+              series: _prepared,
+              tokens: t,
+              padding: _padding,
+              driftLabel: driftLabel,
+            ),
+            overlayPainter: _PanelScrubberOverlayPainter(
+              kind: _PanelKind.hr,
+              activeIndex: widget.activeIndex,
+              series: _prepared,
+              tokens: t,
+              padding: _padding,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        _ChartPanelCard(
+          title: 'ELEVASI',
+          titleColor: t.elev,
+          summary: elevSummary,
+          height: _panelHeight,
+          padding: _padding,
+          onScrub: _updateIndexFromLocalX,
+          onClear: () {
+            widget.activeIndex.value = null;
+            _lastHapticBoundary = null;
+          },
+          staticPainter: _StaticPanelPainter(
+            kind: _PanelKind.elev,
+            series: _prepared,
+            tokens: t,
+            padding: _padding,
+          ),
+          overlayPainter: _PanelScrubberOverlayPainter(
+            kind: _PanelKind.elev,
+            activeIndex: widget.activeIndex,
+            series: _prepared,
+            tokens: t,
+            padding: _padding,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.driftAnnotation?.detected == true &&
+                  widget.driftAnnotation?.note != null
+              ? '▲ Anotasi drift: ${widget.driftAnnotation!.note} · Scrubber menggerakkan peta & haptic\nGaris & area abu-abu pada grafik Pace dan HR = profil elevasi sebagai pembanding'
+              : 'Geser grafik untuk menggerakkan garis scrubber, peta rute & haptic · Area abu-abu = profil elevasi pembanding',
+          style: TextStyle(color: t.muted, fontSize: 11, height: 1.4),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChartPanelCard extends StatelessWidget {
+  const _ChartPanelCard({
+    required this.title,
+    required this.titleColor,
+    required this.summary,
+    required this.height,
+    required this.padding,
+    required this.onScrub,
+    required this.onClear,
+    required this.staticPainter,
+    required this.overlayPainter,
+  });
+
+  final String title;
+  final Color titleColor;
+  final String summary;
+  final double height;
+  final EdgeInsets padding;
+  final void Function(double dx, double width) onScrub;
+  final VoidCallback onClear;
+  final CustomPainter staticPainter;
+  final CustomPainter overlayPainter;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                _LegendDot(color: t.pace, label: 'Pace'),
-                if (_prepared.hasHr) ...[
-                  const SizedBox(width: 12),
-                  _LegendDot(color: t.hr, label: 'HR'),
-                ],
-                const SizedBox(width: 12),
-                _LegendDot(color: t.elev, label: 'Elevasi'),
-                if (widget.targetPaceMinSec != null) ...[
-                  const SizedBox(width: 12),
-                  _LegendDot(color: t.accent, label: 'Target'),
-                ],
-                const Spacer(),
                 Text(
-                  'Geser grafik',
-                  style: TextStyle(color: t.muted, fontSize: 11),
+                  title,
+                  style: TextStyle(
+                    color: titleColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    summary,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: t.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapDown: (d) =>
-                      _updateIndexFromLocalX(d.localPosition.dx, width),
-                  onDoubleTap: () {
-                    widget.activeIndex.value = null;
-                    _lastHapticBoundary = null;
-                  },
+                  onTapDown: (d) => onScrub(d.localPosition.dx, width),
+                  onDoubleTap: onClear,
                   onHorizontalDragStart: (d) =>
-                      _updateIndexFromLocalX(d.localPosition.dx, width),
+                      onScrub(d.localPosition.dx, width),
                   onHorizontalDragUpdate: (d) =>
-                      _updateIndexFromLocalX(d.localPosition.dx, width),
+                      onScrub(d.localPosition.dx, width),
                   child: SizedBox(
-                    height: _chartHeight,
+                    height: height,
                     width: width,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         RepaintBoundary(
-                          child: CustomPaint(
-                            painter: _StaticChartPainter(
-                              series: _prepared,
-                              tokens: t,
-                              padding: _padding,
-                            ),
-                          ),
+                          child: CustomPaint(painter: staticPainter),
                         ),
                         RepaintBoundary(
-                          child: CustomPaint(
-                            painter: _ScrubberOverlayPainter(
-                              activeIndex: widget.activeIndex,
-                              series: _prepared,
-                              tokens: t,
-                              padding: _padding,
-                            ),
-                          ),
+                          child: CustomPaint(painter: overlayPainter),
                         ),
                       ],
                     ),
@@ -195,36 +342,7 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            color: t.muted,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-}
+enum _PanelKind { pace, hr, elev }
 
 class _PreparedSeries {
   _PreparedSeries({
@@ -237,6 +355,7 @@ class _PreparedSeries {
     required this.maxHr,
     required this.minAlt,
     required this.maxAlt,
+    required this.computedElevGain,
     required this.cumulativeKm,
     this.targetPaceMinSec,
     this.targetPaceMaxSec,
@@ -252,6 +371,7 @@ class _PreparedSeries {
   final double maxHr;
   final double minAlt;
   final double maxAlt;
+  final int computedElevGain;
   final List<double> cumulativeKm;
   final int? targetPaceMinSec;
   final int? targetPaceMaxSec;
@@ -284,6 +404,7 @@ class _PreparedSeries {
         maxHr: 190,
         minAlt: 0,
         maxAlt: 10,
+        computedElevGain: 0,
         cumulativeKm: const [],
       );
     }
@@ -295,6 +416,8 @@ class _PreparedSeries {
     var aMin = double.infinity;
     var aMax = double.negativeInfinity;
     var hasHr = false;
+    var elevGain = 0.0;
+    double? prevAlt;
 
     final cumKm = List<double>.filled(count, 0);
     for (var i = 0; i < count; i++) {
@@ -323,6 +446,10 @@ class _PreparedSeries {
         if (a != null && a.isFinite) {
           if (a < aMin) aMin = a;
           if (a > aMax) aMax = a;
+          if (prevAlt != null && a > prevAlt) {
+            elevGain += a - prevAlt;
+          }
+          prevAlt = a;
         }
       }
     }
@@ -383,6 +510,7 @@ class _PreparedSeries {
       maxHr: hrMax + 4,
       minAlt: aMin,
       maxAlt: aMax,
+      computedElevGain: elevGain.round(),
       cumulativeKm: cumKm,
       targetPaceMinSec: targetPaceMinSec,
       targetPaceMaxSec: targetPaceMaxSec,
@@ -407,22 +535,26 @@ class _PreparedSeries {
     return plotRect.bottom - norm * plotRect.height;
   }
 
-  double yForAlt(double alt, Rect plotRect) {
+  double yForAlt(double alt, Rect plotRect, {double heightScale = 1.0}) {
     final norm = ((alt - minAlt) / (maxAlt - minAlt)).clamp(0.0, 1.0);
-    return plotRect.bottom - norm * (plotRect.height * 0.45);
+    return plotRect.bottom - norm * (plotRect.height * heightScale);
   }
 }
 
-class _StaticChartPainter extends CustomPainter {
-  const _StaticChartPainter({
+class _StaticPanelPainter extends CustomPainter {
+  const _StaticPanelPainter({
+    required this.kind,
     required this.series,
     required this.tokens,
     required this.padding,
+    this.driftLabel = 'drift',
   });
 
+  final _PanelKind kind;
   final _PreparedSeries series;
   final AppColorTokens tokens;
   final EdgeInsets padding;
+  final String driftLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -434,10 +566,10 @@ class _StaticChartPainter extends CustomPainter {
     );
 
     final gridPaint = Paint()
-      ..color = tokens.line.withValues(alpha: 0.7)
+      ..color = tokens.line.withValues(alpha: 0.65)
       ..strokeWidth = 1;
-    for (var i = 0; i <= 3; i++) {
-      final y = plotRect.top + (plotRect.height / 3) * i;
+    for (var i = 0; i <= 2; i++) {
+      final y = plotRect.top + (plotRect.height / 2) * i;
       canvas.drawLine(
         Offset(plotRect.left, y),
         Offset(plotRect.right, y),
@@ -445,126 +577,127 @@ class _StaticChartPainter extends CustomPainter {
       );
     }
 
-    if (series.stream.altM.isNotEmpty) {
-      final altPath = Path();
-      var started = false;
-      var lastX = plotRect.left;
-      for (var i = 0; i < series.count && i < series.stream.altM.length; i++) {
-        final alt = series.stream.altM[i];
-        if (alt == null || !alt.isFinite) continue;
-        final x = series.xForIndex(i, plotRect);
-        final y = series.yForAlt(alt, plotRect);
-        if (!started) {
-          altPath.moveTo(x, plotRect.bottom);
-          altPath.lineTo(x, y);
-          started = true;
-        } else {
-          altPath.lineTo(x, y);
-        }
-        lastX = x;
-      }
-      if (started) {
-        altPath.lineTo(lastX, plotRect.bottom);
-        altPath.close();
-        canvas.drawPath(
-          altPath,
-          Paint()..color = tokens.elev.withValues(alpha: 0.22),
-        );
-      }
-    }
-
-    if (series.targetPaceMinSec != null) {
-      final targetSec = series.targetPaceMaxSec != null
-          ? (series.targetPaceMinSec! + series.targetPaceMaxSec!) / 2.0
-          : series.targetPaceMinSec!.toDouble();
-      final y = series.yForPace(targetSec, plotRect);
-      if (y != null) {
-        _drawDashedLine(
-          canvas,
-          Offset(plotRect.left, y),
-          Offset(plotRect.right, y),
-          Paint()
-            ..color = tokens.accent.withValues(alpha: 0.75)
-            ..strokeWidth = 1.4,
-        );
-      }
-    }
-
-    _drawPolyline(
+    // Gambar profil elevasi abu-abu (penuh di panel ELEVASI, latar tipis di Pace & HR).
+    _drawElevationBackdrop(
       canvas,
       plotRect,
-      tokens.pace,
-      2.1,
-      (i) => series.yForPace(series.stream.paceSec[i], plotRect),
+      isPrimary: kind == _PanelKind.elev,
     );
 
-    if (series.hasHr) {
+    if (kind == _PanelKind.pace) {
+      if (series.targetPaceMinSec != null) {
+        final targetSec = series.targetPaceMaxSec != null
+            ? (series.targetPaceMinSec! + series.targetPaceMaxSec!) / 2.0
+            : series.targetPaceMinSec!.toDouble();
+        final y = series.yForPace(targetSec, plotRect);
+        if (y != null) {
+          _drawDashedLine(
+            canvas,
+            Offset(plotRect.left, y),
+            Offset(plotRect.right, y),
+            Paint()
+              ..color = tokens.muted.withValues(alpha: 0.75)
+              ..strokeWidth = 1.2,
+          );
+        }
+      }
+
+      _drawPolyline(
+        canvas,
+        plotRect,
+        tokens.pace,
+        2.1,
+        (i) => series.yForPace(series.stream.paceSec[i], plotRect),
+      );
+    } else if (kind == _PanelKind.hr) {
       _drawPolyline(
         canvas,
         plotRect,
         tokens.hr,
-        1.7,
+        1.9,
         (i) => i < series.stream.hr.length
             ? series.yForHr(series.stream.hr[i], plotRect)
             : null,
       );
-    }
 
-    if (series.driftIndex != null) {
-      final x = series.xForIndex(series.driftIndex!, plotRect);
-      _drawDashedLine(
-        canvas,
-        Offset(x, plotRect.top),
-        Offset(x, plotRect.bottom),
-        Paint()
-          ..color = tokens.z4.withValues(alpha: 0.85)
-          ..strokeWidth = 1.4,
-      );
+      if (series.driftIndex != null) {
+        final x = series.xForIndex(series.driftIndex!, plotRect);
+        _drawDashedLine(
+          canvas,
+          Offset(x, plotRect.top),
+          Offset(x, plotRect.bottom),
+          Paint()
+            ..color = tokens.fatigue.withValues(alpha: 0.9)
+            ..strokeWidth = 1.4,
+        );
 
-      final tp = TextPainter(
-        text: TextSpan(
-          text: 'Drift',
-          style: TextStyle(
-            color: tokens.z4,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
+        final tp = TextPainter(
+          text: TextSpan(
+            text: driftLabel,
+            style: TextStyle(
+              color: tokens.fatigue,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final pillX = (x - tp.width / 2 - 5)
-          .clamp(plotRect.left, plotRect.right - tp.width - 10);
-      final pillRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(pillX, plotRect.top + 2, tp.width + 10, tp.height + 4),
-        const Radius.circular(6),
-      );
-      canvas.drawRRect(
-        pillRect,
-        Paint()..color = tokens.surface.withValues(alpha: 0.92),
-      );
-      tp.paint(canvas, Offset(pillX + 5, plotRect.top + 4));
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final labelX = (x + 5)
+            .clamp(
+              plotRect.left,
+              math.max(plotRect.left, plotRect.right - tp.width),
+            )
+            .toDouble();
+        tp.paint(canvas, Offset(labelX, plotRect.bottom - tp.height - 2));
+      }
+    }
+  }
+
+  void _drawElevationBackdrop(
+    Canvas canvas,
+    Rect plotRect, {
+    required bool isPrimary,
+  }) {
+    if (series.stream.altM.isEmpty) return;
+    final fillPath = Path();
+    final strokePath = Path();
+    var started = false;
+    var lastX = plotRect.left;
+    final scale = isPrimary ? 0.88 : 0.65;
+
+    for (var i = 0; i < series.count && i < series.stream.altM.length; i++) {
+      final alt = series.stream.altM[i];
+      if (alt == null || !alt.isFinite) continue;
+      final x = series.xForIndex(i, plotRect);
+      final y = series.yForAlt(alt, plotRect, heightScale: scale);
+      if (!started) {
+        fillPath.moveTo(x, plotRect.bottom);
+        fillPath.lineTo(x, y);
+        strokePath.moveTo(x, y);
+        started = true;
+      } else {
+        fillPath.lineTo(x, y);
+        strokePath.lineTo(x, y);
+      }
+      lastX = x;
     }
 
-    final startLabel = TextPainter(
-      text: TextSpan(
-        text: '0:00',
-        style: TextStyle(color: tokens.muted, fontSize: 10),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    startLabel.paint(canvas, Offset(plotRect.left, plotRect.bottom + 5));
+    if (!started) return;
+    fillPath.lineTo(lastX, plotRect.bottom);
+    fillPath.close();
 
-    final endTime = series.stream.timeSec.last;
-    final endLabel = TextPainter(
-      text: TextSpan(
-        text: formatDurationClock(endTime),
-        style: TextStyle(color: tokens.muted, fontSize: 10),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    endLabel.paint(
-      canvas,
-      Offset(plotRect.right - endLabel.width, plotRect.bottom + 5),
+    canvas.drawPath(
+      fillPath,
+      Paint()..color = tokens.elev.withValues(alpha: isPrimary ? 0.25 : 0.14),
+    );
+    canvas.drawPath(
+      strokePath,
+      Paint()
+        ..color = tokens.elev.withValues(alpha: isPrimary ? 0.95 : 0.4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isPrimary ? 1.8 : 1.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
   }
 
@@ -603,8 +736,8 @@ class _StaticChartPainter extends CustomPainter {
   }
 
   void _drawDashedLine(Canvas canvas, Offset p1, Offset p2, Paint paint) {
-    const dash = 5.0;
-    const gap = 4.0;
+    const dash = 4.5;
+    const gap = 3.5;
     final total = (p2 - p1).distance;
     if (total <= 0) return;
     final dir = (p2 - p1) / total;
@@ -617,19 +750,24 @@ class _StaticChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StaticChartPainter oldDelegate) {
-    return oldDelegate.series != series || oldDelegate.tokens != tokens;
+  bool shouldRepaint(covariant _StaticPanelPainter oldDelegate) {
+    return oldDelegate.kind != kind ||
+        oldDelegate.series != series ||
+        oldDelegate.tokens != tokens ||
+        oldDelegate.driftLabel != driftLabel;
   }
 }
 
-class _ScrubberOverlayPainter extends CustomPainter {
-  _ScrubberOverlayPainter({
+class _PanelScrubberOverlayPainter extends CustomPainter {
+  _PanelScrubberOverlayPainter({
+    required this.kind,
     required this.activeIndex,
     required this.series,
     required this.tokens,
     required this.padding,
   }) : super(repaint: activeIndex);
 
+  final _PanelKind kind;
   final ValueNotifier<int?> activeIndex;
   final _PreparedSeries series;
   final AppColorTokens tokens;
@@ -653,78 +791,83 @@ class _ScrubberOverlayPainter extends CustomPainter {
       Offset(x, plotRect.bottom),
       Paint()
         ..color = tokens.text.withValues(alpha: 0.75)
-        ..strokeWidth = 1.3,
+        ..strokeWidth = 1.2,
     );
 
-    final paceVal = series.stream.paceSec[idx];
-    final paceY = series.yForPace(paceVal, plotRect);
-    if (paceY != null) {
-      canvas.drawCircle(Offset(x, paceY), 4.5, Paint()..color = tokens.pace);
-      canvas.drawCircle(
-        Offset(x, paceY),
-        4.5,
-        Paint()
-          ..color = tokens.surface
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
-
-    final hrVal = idx < series.stream.hr.length ? series.stream.hr[idx] : null;
-    final hrY = series.yForHr(hrVal, plotRect);
-    if (hrY != null) {
-      canvas.drawCircle(Offset(x, hrY), 4.5, Paint()..color = tokens.hr);
-      canvas.drawCircle(
-        Offset(x, hrY),
-        4.5,
-        Paint()
-          ..color = tokens.surface
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
+    double? dotY;
+    Color dotColor;
+    String valueLabel;
 
     final timeSec = series.stream.timeSec[idx];
-    final altVal =
-        idx < series.stream.altM.length ? series.stream.altM[idx] : null;
     final kmText = series.cumulativeKmAt(idx).toStringAsFixed(2);
-    final lines = <String>[
-      '${formatDurationClock(timeSec)} · $kmText km',
-      'Pace ${formatPace(paceVal)}',
-      if (hrVal != null && hrVal > 0) 'HR ${hrVal.round()} bpm',
-      if (altVal != null && altVal.isFinite) 'Elev ${altVal.round()} m',
-    ];
+
+    switch (kind) {
+      case _PanelKind.pace:
+        final p = series.stream.paceSec[idx];
+        dotY = series.yForPace(p, plotRect);
+        dotColor = tokens.pace;
+        valueLabel = '${formatDurationClock(timeSec)} · $kmText km · ${formatPace(p)}';
+      case _PanelKind.hr:
+        final h = idx < series.stream.hr.length ? series.stream.hr[idx] : null;
+        dotY = series.yForHr(h, plotRect);
+        dotColor = tokens.hr;
+        valueLabel = h != null && h > 0
+            ? '${formatDurationClock(timeSec)} · ${h.round()} bpm'
+            : formatDurationClock(timeSec);
+      case _PanelKind.elev:
+        final a =
+            idx < series.stream.altM.length ? series.stream.altM[idx] : null;
+        dotY = (a != null && a.isFinite)
+            ? series.yForAlt(a, plotRect, heightScale: 0.88)
+            : null;
+        dotColor = tokens.elev;
+        valueLabel = (a != null && a.isFinite)
+            ? '${formatDurationClock(timeSec)} · ${a.round()} m'
+            : formatDurationClock(timeSec);
+    }
+
+    if (dotY != null) {
+      canvas.drawCircle(Offset(x, dotY), 4, Paint()..color = dotColor);
+      canvas.drawCircle(
+        Offset(x, dotY),
+        4,
+        Paint()
+          ..color = tokens.surface
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
 
     final tp = TextPainter(
       text: TextSpan(
-        text: lines.join('\n'),
+        text: valueLabel,
         style: TextStyle(
           color: tokens.text,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          height: 1.3,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
 
-    const boxPad = 8.0;
-    final boxW = tp.width + boxPad * 2;
-    final boxH = tp.height + boxPad * 2;
-    final preferRight = x + 10 + boxW <= plotRect.right;
+    const padX = 7.0;
+    const padY = 4.0;
+    final boxW = tp.width + padX * 2;
+    final boxH = tp.height + padY * 2;
+    final preferRight = x + 8 + boxW <= plotRect.right;
     final boxX = preferRight
-        ? x + 10
-        : math.max(plotRect.left, x - 10 - boxW);
-    final boxY = plotRect.top + 4;
+        ? x + 8
+        : math.max(plotRect.left, x - 8 - boxW).toDouble();
+    final boxY = plotRect.top + 2;
 
     final rrect = RRect.fromRectAndRadius(
       Rect.fromLTWH(boxX, boxY, boxW, boxH),
-      const Radius.circular(10),
+      const Radius.circular(8),
     );
     canvas.drawRRect(
       rrect,
-      Paint()..color = tokens.surface2.withValues(alpha: 0.96),
+      Paint()..color = tokens.surface2.withValues(alpha: 0.95),
     );
     canvas.drawRRect(
       rrect,
@@ -733,11 +876,13 @@ class _ScrubberOverlayPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1,
     );
-    tp.paint(canvas, Offset(boxX + boxPad, boxY + boxPad));
+    tp.paint(canvas, Offset(boxX + padX, boxY + padY));
   }
 
   @override
-  bool shouldRepaint(covariant _ScrubberOverlayPainter oldDelegate) {
-    return oldDelegate.series != series || oldDelegate.tokens != tokens;
+  bool shouldRepaint(covariant _PanelScrubberOverlayPainter oldDelegate) {
+    return oldDelegate.kind != kind ||
+        oldDelegate.series != series ||
+        oldDelegate.tokens != tokens;
   }
 }

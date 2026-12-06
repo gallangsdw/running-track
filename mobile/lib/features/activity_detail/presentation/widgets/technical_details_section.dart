@@ -39,11 +39,11 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
                   ),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Detail teknis',
-                          style: TextStyle(
-                            fontSize: 15,
+                          'Detail teknis · ${showHrDrift ? 9 : 8} metrik',
+                          style: const TextStyle(
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -138,9 +138,9 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'Penjelasan',
+                          'Penjelasan · 6 istilah',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

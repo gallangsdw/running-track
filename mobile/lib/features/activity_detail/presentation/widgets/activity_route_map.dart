@@ -224,16 +224,22 @@ class _ActivityRouteMapState extends State<ActivityRouteMap> {
       return Card(
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
-          height: 190,
+          height: 184,
           width: double.infinity,
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _FallbackRoutePainter(
-                points: _points,
-                activeIndex: widget.activeIndex,
-                tokens: t,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: _FallbackRoutePainter(
+                    points: _points,
+                    activeIndex: widget.activeIndex,
+                    tokens: t,
+                  ),
+                ),
               ),
-            ),
+              _MapCornerLabel(tokens: t),
+            ],
           ),
         ),
       );
@@ -242,21 +248,59 @@ class _ActivityRouteMapState extends State<ActivityRouteMap> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        height: 200,
+        height: 196,
         width: double.infinity,
-        child: MapLibreMap(
-          styleString: _inlineMapStyleJson(widget.isDark),
-          initialCameraPosition: CameraPosition(
-            target: _points.first.latLng,
-            zoom: 14,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MapLibreMap(
+              styleString: _inlineMapStyleJson(widget.isDark),
+              initialCameraPosition: CameraPosition(
+                target: _points.first.latLng,
+                zoom: 14,
+              ),
+              compassEnabled: false,
+              rotateGesturesEnabled: false,
+              tiltGesturesEnabled: false,
+              onMapCreated: (controller) {
+                _controller = controller;
+              },
+              onStyleLoadedCallback: _onStyleLoaded,
+            ),
+            _MapCornerLabel(tokens: t),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MapCornerLabel extends StatelessWidget {
+  const _MapCornerLabel({required this.tokens});
+
+  final AppColorTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 12,
+      bottom: 10,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: tokens.surface.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(8),
           ),
-          compassEnabled: false,
-          rotateGesturesEnabled: false,
-          tiltGesturesEnabled: false,
-          onMapCreated: (controller) {
-            _controller = controller;
-          },
-          onStyleLoadedCallback: _onStyleLoaded,
+          child: Text(
+            'PETA RUTE',
+            style: TextStyle(
+              color: tokens.muted,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+            ),
+          ),
         ),
       ),
     );

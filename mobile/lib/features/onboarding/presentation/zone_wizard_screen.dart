@@ -55,7 +55,9 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
     try {
       final payload = <String, dynamic>{'zoneModel': _zoneModel};
 
-      final thresholdPaceSec = parsePaceInput(_paceController.text);
+      final paceText = _paceController.text.trim();
+      final thresholdPaceSec =
+          paceText.isEmpty ? null : parsePaceInput(paceText);
       if (_zoneModel == 'threshold_pace') {
         if (thresholdPaceSec == null) {
           setState(() {
@@ -65,11 +67,19 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
           return;
         }
         payload['thresholdPaceSec'] = thresholdPaceSec;
-      } else if (thresholdPaceSec != null) {
+      } else if (paceText.isNotEmpty) {
+        if (thresholdPaceSec == null) {
+          setState(() {
+            _errorMessage = 'Format Threshold Pace harus mm:ss (contoh 5:00).';
+            _saving = false;
+          });
+          return;
+        }
         payload['thresholdPaceSec'] = thresholdPaceSec;
       }
 
-      final lthr = int.tryParse(_lthrController.text.trim());
+      final lthrText = _lthrController.text.trim();
+      final lthr = lthrText.isEmpty ? null : int.tryParse(lthrText);
       if (_zoneModel == 'hr_zones') {
         if (lthr == null || lthr < 90 || lthr > 220) {
           setState(() {
@@ -79,11 +89,27 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
           return;
         }
         payload['lthr'] = lthr;
-      } else if (lthr != null && lthr >= 90 && lthr <= 220) {
+      } else if (lthrText.isNotEmpty) {
+        if (lthr == null || lthr < 90 || lthr > 220) {
+          setState(() {
+            _errorMessage = 'Masukkan nilai LTHR antara 90–220 bpm.';
+            _saving = false;
+          });
+          return;
+        }
         payload['lthr'] = lthr;
       }
-      final hrMax = int.tryParse(_hrMaxController.text.trim());
-      if (hrMax != null && hrMax >= 110 && hrMax <= 240) {
+
+      final hrMaxText = _hrMaxController.text.trim();
+      final hrMax = hrMaxText.isEmpty ? null : int.tryParse(hrMaxText);
+      if (hrMaxText.isNotEmpty) {
+        if (hrMax == null || hrMax < 110 || hrMax > 240) {
+          setState(() {
+            _errorMessage = 'Masukkan nilai HR Max antara 110–240 bpm.';
+            _saving = false;
+          });
+          return;
+        }
         payload['hrMax'] = hrMax;
       }
 
@@ -239,70 +265,20 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Parameter Ambang',
+                    'Ambang Dasar Pelari',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 12),
-                  if (_zoneModel == 'threshold_pace') ...[
-                    TextField(
-                      controller: _paceController,
-                      keyboardType: TextInputType.datetime,
-                      decoration: const InputDecoration(
-                        labelText: 'Threshold Pace (mm:ss /km)',
-                        hintText: '5:00',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_zoneModel == 'daniels_vdot') ...[
-                    TextField(
-                      controller: _vdotController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Nilai VDOT (20–85)',
-                        hintText: '46',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_zoneModel == 'event_based') ...[
-                    DropdownButtonFormField<int>(
-                      initialValue: _raceDistanceM,
-                      decoration: const InputDecoration(labelText: 'Jarak Race'),
-                      items: const [
-                        DropdownMenuItem(value: 5000, child: Text('5K (5 km)')),
-                        DropdownMenuItem(
-                            value: 10000, child: Text('10K (10 km)')),
-                        DropdownMenuItem(
-                            value: 21097, child: Text('Half Marathon (21,1 km)')),
-                        DropdownMenuItem(
-                            value: 42195, child: Text('Full Marathon (42,2 km)')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _raceDistanceM = v);
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _raceTimeMinController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Target Waktu Race (menit)',
-                        hintText: '50',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: _lthrController,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'LTHR (bpm)',
+                          decoration: InputDecoration(
+                            labelText: _zoneModel == 'hr_zones'
+                                ? 'LTHR (bpm) *'
+                                : 'LTHR (bpm)',
                             hintText: '170',
                           ),
                         ),
@@ -320,10 +296,84 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _paceController,
+                    keyboardType: TextInputType.datetime,
+                    decoration: InputDecoration(
+                      labelText: _zoneModel == 'threshold_pace'
+                          ? 'Threshold Pace (mm:ss /km) *'
+                          : 'Threshold Pace (mm:ss /km)',
+                      hintText: '5:00',
+                      helperText:
+                          'Wajib untuk model % Threshold Pace; opsional untuk model lain (dipakai hitung beban rTSS, saran pace, & fallback jika HR kosong).',
+                      helperMaxLines: 3,
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
+          if (_zoneModel == 'daniels_vdot' || _zoneModel == 'event_based') ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Parameter Tambahan Model',
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_zoneModel == 'daniels_vdot')
+                      TextField(
+                        controller: _vdotController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Nilai VDOT (20–85)',
+                          hintText: '46',
+                        ),
+                      ),
+                    if (_zoneModel == 'event_based') ...[
+                      DropdownButtonFormField<int>(
+                        initialValue: _raceDistanceM,
+                        decoration:
+                            const InputDecoration(labelText: 'Jarak Race'),
+                        items: const [
+                          DropdownMenuItem(value: 5000, child: Text('5K (5 km)')),
+                          DropdownMenuItem(
+                              value: 10000, child: Text('10K (10 km)')),
+                          DropdownMenuItem(
+                              value: 21097,
+                              child: Text('Half Marathon (21,1 km)')),
+                          DropdownMenuItem(
+                              value: 42195,
+                              child: Text('Full Marathon (42,2 km)')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _raceDistanceM = v);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _raceTimeMinController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Target Waktu Race (menit)',
+                          hintText: '50',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _saving ? null : _saveAndContinue,

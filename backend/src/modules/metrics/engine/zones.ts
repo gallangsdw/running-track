@@ -273,7 +273,7 @@ export function resolveZoneBoundaries(
     };
   }
 
-  // 'threshold_pace' (default) atau basis pace pendamping untuk 'hr_zones'
+  // 'threshold_pace' (opsi lanjutan) atau basis pace pendamping untuk 'hr_zones' (default)
   const vT = 1000 / baseThresholdPaceSec;
   const cutoffs: [number, number, number, number] = [
     vT * 0.78,

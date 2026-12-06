@@ -69,7 +69,7 @@ export class MetricsService {
       .filter((v): v is number => v !== null && v > 0);
     const restingHr = medianNumber(rhrValues);
 
-    const zoneModel = (settings?.zoneModel as ZoneModel | undefined) ?? 'threshold_pace';
+    const zoneModel = (settings?.zoneModel as ZoneModel | undefined) ?? 'hr_zones';
 
     return {
       zoneModel,

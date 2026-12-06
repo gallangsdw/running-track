@@ -9,7 +9,7 @@ describe('ProfileService', () => {
     const settingsStore: Array<Record<string, unknown>> = [
       {
         userId: 'u1',
-        zoneModel: 'threshold_pace',
+        zoneModel: 'hr_zones',
         thresholdPaceSec: 300,
         lthr: 170,
         hrMax: 190,
@@ -77,7 +77,7 @@ describe('ProfileService', () => {
     );
 
     const initial = await service.getSettings('u1');
-    expect(initial.settings.zoneModel).toBe('threshold_pace');
+    expect(initial.settings.zoneModel).toBe('hr_zones');
     expect(initial.resolvedZones.thresholdPaceSec).toBe(300);
 
     // Changing only theme should NOT trigger recalculation job
@@ -104,5 +104,62 @@ describe('ProfileService', () => {
     expect(thresholdUpdated.settings.vdot).toBe(50.25);
     expect(thresholdUpdated.recalculationJobId).toBe('recalc-job-1');
     expect(runRecalcMock).toHaveBeenCalledWith('u1', 'recalc-job-1');
+  });
+
+  it('creates default settings row with zoneModel hr_zones when none exists', async () => {
+    const settingsStore: Array<Record<string, unknown>> = [];
+
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve(settingsStore),
+          }),
+        }),
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: Record<string, unknown>) => ({
+          onConflictDoNothing: () => {
+            if (table === userTrainingSettings && settingsStore.length === 0) {
+              settingsStore.push({
+                userId: vals.userId,
+                zoneModel: vals.zoneModel,
+                thresholdPaceSec: null,
+                lthr: null,
+                hrMax: null,
+                vdot: null,
+                targetRaceDistanceM: null,
+                targetRaceTimeSec: null,
+                weeklyTargetDistanceM: null,
+                theme: vals.theme ?? 'dark',
+                homeTilePrefs: null,
+                updatedAt: new Date(),
+              });
+            }
+            return Promise.resolve();
+          },
+        }),
+      }),
+    };
+
+    const metricsService = {
+      loadUserMetricsConfig: async () => ({
+        zoneModel: settingsStore[0]?.zoneModel ?? 'hr_zones',
+        thresholdPaceSec: null,
+        lthr: null,
+        hrMax: null,
+        vdot: null,
+      }),
+      runRecalculationJob: vi.fn(),
+    } as unknown as MetricsService;
+
+    const service = new ProfileService(
+      { db } as unknown as DatabaseService,
+      metricsService,
+    );
+
+    const created = await service.getSettings('new-user');
+    expect(created.settings.zoneModel).toBe('hr_zones');
+    expect(settingsStore[0]?.zoneModel).toBe('hr_zones');
   });
 });

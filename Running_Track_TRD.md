@@ -199,19 +199,20 @@ Jam Huawei umumnya merekam GPS/kecepatan setiap 1 detik tetapi **HR setiap ~5 de
 
 ### 3.2 Empat Model Zona (5 Zona Standar `Z1`–`Z5`)
 
-Pace selalu menjadi penentu **zona utama**; HR menjadi pendamping. Jika pengguna mengubah model/threshold di Profil, seluruh metrik zona & load dihitung ulang.
+Model zona default sistem adalah **`HR Zones / % LTHR` (`hr_zones`, Friel `% LTHR`)**, sementara model berbasis pace (`% Threshold Pace`, `Daniels / VDOT`, `Event-based`) tersedia sebagai opsi lanjutan sekaligus menjadi jalur fallback otomatis bila data HR tidak tersedia atau kurang memadai. Jika pengguna mengubah model/threshold di Profil, seluruh metrik zona & load dihitung ulang.
 
-1. **`% Threshold Pace` (Default):** Berbasis kecepatan ambang laktat ($v_T = 1000 / \text{threshold\_pace\_sec}$ dalam m/s):
+1. **`HR Zones / % LTHR` (`hr_zones` — Default):** Basis `% LTHR` (Friel: `Z1` `<85%`, `Z2` `85–89%`, `Z3` `90–94%`, `Z4` `95–99%`, `Z5` `≥100% LTHR`) atau Karvonen `% HRR` memakai `HRmax` & `Resting HR`.
+   - **Aturan Fallback ke Zona Pace:** Jika data HR kosong atau **coverage HR valid `< 50%`** durasi aktif sesi, Metrics Engine otomatis melakukan fallback ke zona pace dengan menetapkan **`usedPaceFallback = true` → `isEstimated = true` (`is_estimated = true`)**, dan UI wajib menampilkan chip `Perkiraan`.
+2. **`% Threshold Pace` *(Opsi Lanjutan)*:** Berbasis kecepatan ambang laktat ($v_T = 1000 / \text{threshold\_pace\_sec}$ dalam m/s):
    - `Z1` (Santai sekali): $< 78\% \, v_T$
    - `Z2` (Santai / Easy): $78\% - 87\% \, v_T$
    - `Z3` (Sedang / Tempo): $87\% - 95\% \, v_T$
    - `Z4` (Threshold): $95\% - 103\% \, v_T$
    - `Z5` (VO2max / Sangat keras): $> 103\% \, v_T$
-2. **`Daniels / VDOT`:** Dari input waktu race atau threshold, hitung `VDOT` melalui persamaan Daniels–Gilbert lalu petakan zona ke pace E (`Z1`–`Z2`), M (`Z3`), T (`Z4`), dan I/R (`Z5`).
-3. **`Event-based`:** Konversi waktu target event (5K/10K/HM/FM) menjadi kecepatan ekuivalen 10K/threshold menggunakan rumus Riegel:
+3. **`Daniels / VDOT` *(Opsi Lanjutan)*:** Dari input waktu race atau threshold, hitung `VDOT` melalui persamaan Daniels–Gilbert lalu petakan zona ke pace E (`Z1`–`Z2`), M (`Z3`), T (`Z4`), dan I/R (`Z5`).
+4. **`Event-based` *(Opsi Lanjutan)*:** Konversi waktu target event (5K/10K/HM/FM) menjadi kecepatan ekuivalen 10K/threshold menggunakan rumus Riegel:
    $$T_2 = T_1 \times \left(\frac{D_2}{D_1}\right)^{1.06}$$
    lalu turunkan ambang `Z1`–`Z5` berdasarkan persentase kecepatan ekuivalen tersebut.
-4. **`HR Zones`:** Basis `% LTHR` (Friel: Z1 `<85%`, Z2 `85–89%`, Z3 `90–94%`, Z4 `95–99%`, Z5 `≥100% LTHR`) atau Karvonen `% HRR` memakai `HRmax` & `Resting HR`. Jika lari tidak memiliki data HR, sistem otomatis fallback ke zona pace dan menandai `is_estimated = true`.
 
 ### 3.3 Rumus Metrik Utama
 
@@ -226,7 +227,7 @@ Pace selalu menjadi penentu **zona utama**; HR menjadi pendamping. Jika pengguna
   - **hrTSS / Banister TRIMP (pendamping, bila ada HR):**
     $$\text{TRIMP} = \sum_{t} \frac{1}{60} \cdot \Delta\text{HR}_r(t) \cdot 0.64 \, e^{k \cdot \Delta\text{HR}_r(t)}, \quad \Delta\text{HR}_r = \frac{\text{HR}_t - \text{RHR}}{\text{HR}_{\max} - \text{RHR}}$$
     dengan $k = 1.92$ (pria) / $1.67$ (wanita/default netral $1.80$ jika belum diset), lalu dinormalisasi ke skala 100 pada 1 jam `LTHR`.
-  - **Fallback Tanpa HR:** Gunakan `rTSS` murni dan set `is_estimated = true` (UI wajib menampilkan chip `Perkiraan`).
+  - **Fallback Tanpa HR / Coverage HR `< 50%`:** Gunakan `rTSS` murni dan fallback zona pace (`usedPaceFallback = true` → `isEstimated = true` / `is_estimated = true`; UI wajib menampilkan chip `Perkiraan`).
 
 - **Kurva Fitness (`CTL`), Fatigue (`ATL`), dan Form (`TSB`):**
   Dihitung harian (termasuk hari istirahat dengan $\text{Load}_d = 0$):
@@ -426,7 +427,7 @@ erDiagram
 |---|---|---|
 | `users` | `id (uuid PK)`, `email (unique)`, `password_hash (nullable)`, `google_sub (unique nullable)`, `name`, `created_at` | Mendukung login Email/Password maupun Google Sign-In. |
 | `user_integrations` | `id (uuid PK)`, `user_id (FK)`, `provider ('intervals_icu')`, `athlete_id`, `auth_mode ('api_key' / 'oauth2')`, `encrypted_credentials (text)`, `webhook_secret`, `last_sync_at`, `status` | `encrypted_credentials` dienkripsi `AES-256-GCM`. Unique `(user_id, provider)`. |
-| `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `weekly_target_distance_m (int nullable)`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | Perubahan nilai zona memicu recalculation job. `weekly_target_distance_m` menyimpan target jarak mingguan Mode `Free` (opsional, fallback otomatis §4.5 bila `NULL`). |
+| `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model (default 'hr_zones')`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `weekly_target_distance_m (int nullable)`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | `zone_model` memakai `'hr_zones' \| 'threshold_pace' \| 'daniels_vdot' \| 'event_based'` dengan default `'hr_zones'` (Friel `% LTHR`). Perubahan nilai zona memicu recalculation job. `weekly_target_distance_m` menyimpan target jarak mingguan Mode `Free` (opsional, fallback otomatis §4.5 bila `NULL`). |
 | `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `title (text nullable)`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `title` bersifat opsional (diisi nama dari provider/impor/edit user atau fallback rule-based §4.4). `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
 | `activity_laps` | `id (uuid PK)`, `activity_id (FK)`, `lap_index`, `distance_m`, `duration_sec`, `avg_pace_sec`, `avg_hr`, `elev_gain_m`, `avg_cadence` | Index `(activity_id, lap_index)`. |
 | `personal_bests` | `id (uuid PK)`, `user_id (FK)`, `distance_bucket ('1k'/'5k'/'10k'/'hm'/'fm')`, `activity_id (FK)`, `elapsed_sec`, `achieved_at` | Unique `(user_id, distance_bucket)`. |
@@ -440,8 +441,9 @@ erDiagram
 | `sync_jobs` | `id (uuid PK)`, `user_id (FK)`, `type ('initial_import'/'file_import'/'recalculate')`, `status ('queued'/'running'/'done'/'failed')`, `total_items`, `processed_items`, `error_message`, `updated_at` | Dipakai untuk progress bar non-blocking di UI saat onboarding & ganti zona. |
 
 > **Keputusan Desain Skema v1.1 (Additive / Non-Breaking):**
+> - Default `user_training_settings.zone_model` diubah dari `'threshold_pace'` menjadi `'hr_zones'` (Friel `% LTHR`), dengan aturan fallback ke zona pace (`usedPaceFallback = true` → `isEstimated = true`) apabila coverage HR `< 50%`.
 > - Kolom `activities.title` (`text nullable`) dan `user_training_settings.weekly_target_distance_m` (`integer nullable`) bersifat **additive** sehingga migrasi DB (`ALTER TABLE ... ADD COLUMN ...`) tidak merusak baris maupun endpoint v1.0 yang sudah ada.
-> - Kolom `run_type` **tidak** disimpan di tabel `activities`; nilai `runTypeLabel` selalu dihitung dinamis secara rule-based (§4.4) di layer service saat menyajikan respons API agar tetap konsisten apabila pengguna mengubah `Zone Model` / `Threshold Pace` dan menghindari inkonsistensi data.
+> - Kolom `run_type` **tidak** disimpan di tabel `activities`; nilai `runTypeLabel` selalu dihitung dinamis secara rule-based (§4.4) di layer service saat menyajikan respons API agar tetap konsisten apabila pengguna mengubah `Zone Model` / `LTHR` / `Threshold Pace` dan menghindari inkonsistensi data.
 
 ### 6.3 Format File Stream di Cloudflare R2
 - **Key:** `streams/{userId}/{activityId}.json.gz`

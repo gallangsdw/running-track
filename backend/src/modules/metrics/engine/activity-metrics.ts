@@ -118,7 +118,7 @@ export function analyzeActivityMetrics(
       driftStartKm: null,
       zoneSeconds,
       boundaries,
-      isEstimated: !hasHr,
+      isEstimated: !hasHr || config.zoneModel === 'hr_zones',
       recoveryHours,
       detectedPbs: [],
     };

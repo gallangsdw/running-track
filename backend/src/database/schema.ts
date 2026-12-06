@@ -102,7 +102,7 @@ export const userTrainingSettings = pgTable('user_training_settings', {
   userId: uuid('user_id')
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
-  zoneModel: text('zone_model').notNull().default('threshold_pace'), // 'threshold_pace' | 'daniels_vdot' | 'event_based' | 'hr_zones'
+  zoneModel: text('zone_model').notNull().default('hr_zones'), // 'hr_zones' | 'threshold_pace' | 'daniels_vdot' | 'event_based'
   thresholdPaceSec: integer('threshold_pace_sec'),
   lthr: integer('lthr'),
   hrMax: integer('hr_max'),

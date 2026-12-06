@@ -1,0 +1,1 @@
+ALTER TABLE "user_training_settings" ALTER COLUMN "zone_model" SET DEFAULT 'hr_zones';

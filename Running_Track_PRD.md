@@ -265,8 +265,10 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
 ### `FR-06` Tab Profil, Zone Model & Gear
 - **FR-06.1 Koneksi & Sinkronisasi:** Menampilkan status koneksi Intervals.icu, waktu sinkronisasi terakhir, tombol sinkronisasi manual, serta akses menu **Impor File Riwayat** (`.fit`/`.tcx`/`.gpx`/`.zip`).
 - **FR-06.2 Zone Model & Input Threshold:**
-  - Antarmuka pemilihan model zona (`Wizard` untuk pemula & `Advanced` untuk pemilihan manual): **`HR Zones / % LTHR`** *(default)*, serta opsi lanjutan **`% Threshold Pace`**, **`Daniels / VDOT`**, dan **`Berbasis Event`**.
-  - Pengguna menginput/memperbarui nilai threshold (`LTHR`, `HR Max`, `Threshold Pace`). Menyimpan perubahan memicu **recalculation seluruh zona & load** di backend.
+  - Layar Onboarding maupun pengaturan Zona di Profil memisahkan input menjadi **dua blok independen**:
+    1. **Ambang Dasar Pelari *(selalu tampil, independen dari model zona aktif)*:** Input **`LTHR`** (bpm), **`HR Max`** (bpm), dan **`Threshold Pace`** (`mm:ss /km`, opsional saat onboarding; digunakan untuk kalkulasi beban `rTSS`, saran pace harian, target pace Plan, serta fallback zona saat data HR kosong/coverage `< 50%`). Dengan pemisahan ini, pengguna tetap dapat memakai `HR Zones / % LTHR` sekaligus mengisi atau memperbarui `Threshold Pace` tanpa harus berpindah model zona.
+    2. **Model Penentu Zona Aktif (`Wizard` untuk pemula & `Advanced` untuk pemilihan manual):** **`HR Zones / % LTHR`** *(default — menggunakan `LTHR` dari blok Ambang Dasar)*, serta opsi lanjutan **`% Threshold Pace`** *(menggunakan `Threshold Pace`)*, **`Daniels / VDOT`** *(menampilkan input tambahan `VDOT`)*, dan **`Berbasis Event`** *(menampilkan input tambahan `Jarak Race` & `Target Waktu`)*.
+  - Menyimpan perubahan nilai ambang atau model zona memicu **recalculation seluruh zona & load** di backend.
   - Saat data HR kosong atau coverage HR tidak memadai (`< 50%`), perhitungan zona otomatis fallback ke zona pace dengan badge `Perkiraan` (sesuai `FR-03`).
 - **FR-06.3 Gear (Sepatu & Pakaian):**
   - Tambah/edit/arsipkan sepatu (nama, jarak maksimal target, odometer otomatis terakumulasi dari lari yang tertaut, pilihan sepatu default).
@@ -275,6 +277,7 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
 
 **Acceptance Criteria `FR-06`:**
 - Mengubah `LTHR` atau `Threshold Pace` di Profil memicu recalculation metrik di backend dan memperbarui distribusi zona serta skor `CTL`/`ATL` pada seluruh tab setelah sinkronisasi selesai.
+- Input `Threshold Pace` tetap dapat diakses, divalidasi, dan disimpan saat model zona aktif adalah `HR Zones / % LTHR`.
 
 ---
 

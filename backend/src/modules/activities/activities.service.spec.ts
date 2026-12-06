@@ -312,14 +312,14 @@ describe('ActivitiesService', () => {
     expect(detail.rtss).toBe(72.5);
     expect(detail.intensityFactor).toBe(1.02);
     expect(detail.runTypeLabel).toBe('Easy');
-    expect(detail.title).toBe('Easy 10.0 km');
+    expect(detail.title).toBe('Easy 10K');
     expect(detail.nextPlannedSession?.id).toBe('ps-next');
     expect(detail.pbBadges).toEqual(['10k']);
     expect(detail.laps).toHaveLength(1);
     expect(detail.gears).toHaveLength(1);
 
     const list = await service.listActivities('u1', { limit: 10, offset: 0 });
-    expect(list.items[0].title).toBe('Easy 10.0 km');
+    expect(list.items[0].title).toBe('Easy 10K');
     expect(list.items[0].runTypeLabel).toBe('Easy');
 
     const mobileStream = await service.getActivityStreams('u1', ACT_ID, 'mobile');

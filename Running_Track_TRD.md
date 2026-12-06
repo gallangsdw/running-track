@@ -330,7 +330,14 @@ Menghitung **Impact Score** dari 3 sinyal utama: `Load` absolut sesi, rasio beba
 - **Hierarki Penentuan `title`:**
   1. Gunakan `planned_sessions.title` bila `matchStatus = 'linked'` dan `activities.title` belum diubah manual oleh pengguna.
   2. Gunakan `activities.title` bila terisi dan **bukan** judul generik bawaan platform (`Morning Run`, `Afternoon Run`, `Evening Run`, `Night Run`, `Outdoor Run`, `Running`, `Lari`).
-  3. **Fallback Otomatis:** Jika `runTypeLabel === 'Long Run'`, hasilkan `"Long run"`; selain itu hasilkan `"<runTypeLabel> <jarak 1 desimal> km"` (mis. `"Tempo 8.0 km"`, `"Threshold 10.2 km"`, `"Easy 6.0 km"`).
+  3. **Fallback Otomatis (dengan Jarak Milestone Deterministik):** Evaluasi `distance_m` untuk mendeteksi jarak milestone umum (menoleransi sedikit selisih GPS smartwatch):
+     - `4850 – 5300` m (`~5 km`) → **`5K`**: `"<runTypeLabel> 5K"` (mis. `"Easy 5K"`, `"Tempo 5K"`, `"Threshold 5K"`, `"Recovery 5K"`).
+     - `9750 – 10400` m (`~10 km`) → **`10K`**: `"<runTypeLabel> 10K"` (mis. `"Threshold 10K"`, `"Easy 10K"`).
+     - `14700 – 15500` m (`~15 km`) → **`15K`**: `"Long run 15K"` (bila `Long Run`), atau `"<runTypeLabel> 15K"` untuk tipe lain.
+     - `20800 – 21700` m (`~21.1 km`) → **`Half-Marathon`**: `"Half-Marathon"` (bila `Long Run`, `Race`, atau `Easy`), atau `"<runTypeLabel> Half-Marathon"` untuk tipe intensitas khusus (`Tempo` / `Threshold` / `Interval`).
+     - `41800 – 43200` m (`~42.2 km`) → **`Marathon`**: `"Marathon"` (bila `Long Run`, `Race`, atau `Easy`), atau `"<runTypeLabel> Marathon"` untuk tipe intensitas khusus (`Tempo` / `Threshold` / `Interval`).
+     - `>= 45000` m (`> Marathon`) → **`Ultra <jarak 1 desimal> km`** (mis. `"Ultra 50.0 km"`).
+     - **Di luar rentang milestone:** Jika `runTypeLabel === 'Long Run'`, hasilkan `"Long run"`; selain itu hasilkan `"<runTypeLabel> <jarak 1 desimal> km"` (mis. `"Tempo 8.0 km"`, `"Easy 6.0 km"`, `"Recovery 4.5 km"`).
 
 ### 4.5 Aturan Deterministik `dailySuggestion` & `weeklyTargetDistanceM` (Mode `Free`)
 - **Input:** `recoveryHours` (live decayed), `readiness` (`score`, `status`), `tsb`, riwayat intensitas 48 jam terakhir, `weeklyDistanceM`, `weeklyTargetDistanceM`, `hari_dalam_minggu` (WIB), status apakah sudah ada `Long Run` pada minggu ISO berjalan, dan batas pace zona dari `resolveZoneBoundaries` (`Z2` & `Z4`).

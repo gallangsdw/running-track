@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_track/core/database/app_database.dart';
+import 'package:running_track/features/home/domain/home_models.dart';
 
 void main() {
   late AppDatabase db;
@@ -71,5 +73,39 @@ void main() {
     expect(await db.getRecentActivitiesJson(), isEmpty);
     expect(await db.getActivityDetailJson('a1'), isNull);
     expect(await db.getActivityStreamJson('a1'), isNull);
+  });
+
+  test('HomeSummary.fromJson aman mem-parsing cache v1.0 tanpa field v1.1', () {
+    final legacyPayload = {
+      'appMode': 'free',
+      'tiles': {
+        'recoveryHours': 10,
+        'readiness': {'score': 80, 'status': 'optimal', 'statusLabel': 'Optimal'},
+        'trainingLoad': {'todayLoad': 30, 'atl': 40, 'ctl': 42, 'tsb': 2},
+        'sleepScore': 78,
+      },
+      'modeTile': {'mode': 'free', 'weeklyDistanceM': 12000},
+      'recentActivities': [
+        {
+          'id': 'a1',
+          'startedAt': '2026-12-03T06:00:00Z',
+          'distanceM': 8000,
+          'elapsedSec': 2600,
+          'movingSec': 2580,
+          'avgPaceSec': 322,
+          'isEstimated': false,
+          'pbBadges': <String>[],
+        }
+      ],
+      'syncStatus': {'intervalsConnected': true},
+    };
+
+    final parsed = HomeSummary.fromJson(
+      jsonDecode(jsonEncode(legacyPayload)) as Map<String, dynamic>,
+    );
+    expect(parsed.latestActivitySplits, isEmpty);
+    expect(parsed.modeTile.dailySuggestion, isNull);
+    expect(parsed.recentActivities.first.displayTitle, 'Lari 8,0 km');
+    expect(parsed.recentActivities.first.displayRunType, 'Lari');
   });
 }

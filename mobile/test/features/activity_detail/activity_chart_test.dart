@@ -5,6 +5,7 @@ import 'package:running_track/core/theme/app_theme.dart';
 import 'package:running_track/features/activity_detail/domain/activity_detail_models.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/activity_chart.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/activity_route_map.dart';
+import 'package:running_track/features/activity_detail/presentation/widgets/lap_table_card.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/why_impact_sheet.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
 
@@ -14,7 +15,7 @@ void main() {
   });
 
   testWidgets(
-    'ActivityInteractiveChart memakai RepaintBoundary dan memperbarui activeIndex saat digeser tersinkron dengan peta fallback',
+    'ActivityInteractiveChart merender 3 panel terpisah (PACE, DETAK JANTUNG, ELEVASI) dan menggeser satu panel memperbarui activeIndex bersama',
     (WidgetTester tester) async {
       final activeIndex = ValueNotifier<int?>(null);
       addTearDown(activeIndex.dispose);
@@ -55,50 +56,96 @@ void main() {
         MaterialApp(
           theme: AppTheme.dark(),
           home: Scaffold(
-            body: Column(
-              children: [
-                ActivityInteractiveChart(
-                  stream: stream,
-                  activeIndex: activeIndex,
-                  targetPaceMinSec: 300,
-                  targetPaceMaxSec: 310,
-                  driftAnnotation: const DriftAnnotation(
-                    detected: true,
-                    kmMark: 0.5,
-                    note: 'HR mulai naik',
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  ActivityRouteMap(
+                    stream: stream,
+                    activeIndex: activeIndex,
+                    isDark: true,
+                    useFallbackPainter: true,
                   ),
-                ),
-                ActivityRouteMap(
-                  stream: stream,
-                  activeIndex: activeIndex,
-                  isDark: true,
-                  useFallbackPainter: true,
-                ),
-              ],
+                  ActivityInteractiveChart(
+                    stream: stream,
+                    activeIndex: activeIndex,
+                    avgPaceSec: 298,
+                    avgHr: 154,
+                    maxHr: 168,
+                    elevGainM: 12,
+                    hrDriftPct: 3.0,
+                    targetPaceMinSec: 300,
+                    targetPaceMaxSec: 310,
+                    driftAnnotation: const DriftAnnotation(
+                      detected: true,
+                      kmMark: 0.5,
+                      note: 'HR naik 3% setelah menit 10',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
 
+      expect(find.text('PACE'), findsOneWidget);
+      expect(find.text('DETAK JANTUNG'), findsOneWidget);
+      expect(find.text('ELEVASI'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(ActivityInteractiveChart),
           matching: find.byType(RepaintBoundary),
         ),
-        findsNWidgets(2),
+        findsNWidgets(6),
       );
 
-      final gestureFinder = find.descendant(
-        of: find.byType(ActivityInteractiveChart),
-        matching: find.byType(GestureDetector),
-      );
-      await tester.drag(gestureFinder, const Offset(180, 0));
+      final firstPanelGesture = find
+          .descendant(
+            of: find.byType(ActivityInteractiveChart),
+            matching: find.byType(GestureDetector),
+          )
+          .first;
+      await tester.drag(firstPanelGesture, const Offset(160, 0));
       await tester.pumpAndSettle();
 
       expect(activeIndex.value, isNotNull);
       expect(activeIndex.value! >= 0 && activeIndex.value! < 10, isTrue);
     },
   );
+
+  testWidgets('LapTableCard menampilkan 5 lap awal dan dapat diperluas untuk sisa lap', (
+    WidgetTester tester,
+  ) async {
+    final laps = List.generate(
+      7,
+      (i) => ActivityLap(
+        id: 'lap-$i',
+        lapIndex: i + 1,
+        distanceM: 1000,
+        durationSec: 300 + i * 2,
+        avgPaceSec: 300 + i * 2,
+        avgHr: 150 + i,
+        elevGainM: 3,
+        avgCadence: 174,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(body: LapTableCard(laps: laps)),
+      ),
+    );
+
+    expect(find.text('2 lap'), findsOneWidget);
+    expect(find.text('7'), findsNothing);
+
+    await tester.tap(find.text('2 lap'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('Lipat kembali'), findsOneWidget);
+  });
 
   testWidgets('WhyImpactSheet menampilkan headline, summary, dan seluruh faktor pemicu', (
     WidgetTester tester,

@@ -37,5 +37,24 @@ void main() {
       expect(parsePaceInput('1:30'), isNull);
       expect(parsePaceInput('4:75'), isNull);
     });
+
+    test('formatRelativeSyncTime, formatWeekRange, dan formatEstimatedFinish', () {
+      final now = DateTime(2026, 12, 6, 12, 0);
+      expect(formatRelativeSyncTime(null, now: now), 'Belum sinkron');
+      expect(
+        formatRelativeSyncTime(DateTime(2026, 12, 6, 11, 58), now: now),
+        'Sinkron 2 mnt lalu',
+      );
+      expect(
+        formatWeekRange(DateTime(2026, 11, 18)),
+        'Minggu 18–24 Nov',
+      );
+      expect(
+        formatWeekRange(DateTime(2026, 11, 30)),
+        'Minggu 30 Nov–6 Des',
+      );
+      expect(formatEstimatedFinish(6900), '1:55');
+      expect(formatEstimatedFinish(null), '—');
+    });
   });
 }

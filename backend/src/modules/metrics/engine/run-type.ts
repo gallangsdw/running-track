@@ -144,29 +144,19 @@ export function formatFallbackActivityTitle(
     return `Ultra ${(safeDistanceM / 1000).toFixed(1)} km`;
   }
   if (safeDistanceM >= 41800 && safeDistanceM <= 43200) {
-    return runTypeLabel === 'Long Run' ||
-      runTypeLabel === 'Race' ||
-      runTypeLabel === 'Easy'
-      ? 'Marathon'
-      : `${runTypeLabel} Marathon`;
+    return 'Marathon';
   }
   if (safeDistanceM >= 20800 && safeDistanceM <= 21700) {
-    return runTypeLabel === 'Long Run' ||
-      runTypeLabel === 'Race' ||
-      runTypeLabel === 'Easy'
-      ? 'Half-Marathon'
-      : `${runTypeLabel} Half-Marathon`;
+    return 'Half-Marathon';
   }
   if (safeDistanceM >= 14700 && safeDistanceM <= 15500) {
-    return runTypeLabel === 'Long Run'
-      ? 'Long run 15K'
-      : `${runTypeLabel} 15K`;
+    return '15K';
   }
   if (safeDistanceM >= 9750 && safeDistanceM <= 10400) {
-    return `${runTypeLabel} 10K`;
+    return '10K';
   }
   if (safeDistanceM >= 4850 && safeDistanceM <= 5300) {
-    return `${runTypeLabel} 5K`;
+    return '5K';
   }
 
   const distanceKm = (safeDistanceM / 1000).toFixed(1);

@@ -2,11 +2,12 @@
 
 | | |
 |---|---|
-| **Versi** | 1.0 |
-| **Tanggal** | 28 November 2026 |
-| **Status** | Final Pra-Development (hasil penyelarasan UI/UX & Teknis) |
+| **Versi** | 1.1 |
+| **Tanggal** | 5 Desember 2026 |
+| **Status** | Revisi Minor v1.1 — Penyelarasan Hi-Fi Wave 1 (Beranda & Detail Activity) |
 | **Dokumen Terkait** | [Running_Track_UIUX_Document.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_UIUX_Document.md), [brainstorming_summary.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/brainstorming_summary.md), [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html), [Running_Track_TRD.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_TRD.md) |
 | **Wireframe Figma** | [Running Track Wireframe (20 Frame, 390 px)](https://www.figma.com/design/42UCORZmfpgY38iy21UYCw) |
+| **Desain Hi-Fi (Figcraft)** | [Running Track – Wireframe (wave0 components).figcraft](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running%20Track%20%E2%80%93%20Wireframe%20%28wave0%20components%29.figcraft) (halaman `Hi-Fi – Wave 1`: `Beranda – Free`, `Beranda – Training`, `Detail Activity`) |
 
 ---
 
@@ -128,8 +129,8 @@ Keputusan teknis berikut menutup seluruh item terbuka pada [Running_Track_UIUX_D
 | **1** | Apakah ada AI insight tiap latihan? | **Dikunci: Rule-based murni untuk MVP.** Cepat, konsisten, bekerja tanpa biaya token AI, bisa di-unit-test, dan setiap kalimat terhubung langsung ke angka aktual serta ambang batas. |
 | **2** | Chip `"Kenapa?"` tanpa tujuan | **Membuka Bottom Sheet Penjelasan Verdict** berisi: judul verdict, ringkasan 1 kalimat, dan daftar terstruktur faktor pemicu (`Nama Metrik`, `Nilai Aktual`, `Ambang Batas / Target`, `Status`). |
 | **3** | `"Detail teknis"` & `"Penjelasan"` tanpa tujuan | **Expandable Inline Section** di dalam `Detail Activity`: `"Detail teknis"` membuka metrik lanjutan (`NGP`, `GAP`, `IF`, `rTSS`, `hrTSS`, `HR Drift %`, `Efficiency Factor`, `Avg Cadence`, `Elevation Gain/Loss`); `"Penjelasan"` membuka glosarium ringkas arti metrik tersebut dalam bahasa awam. |
-| **4** | Kartu lari terbaru terlalu padat teks insight | **Kartu Beranda hanya menampilkan ringkasan padat:** Tanggal & Tipe → **Jarak → Pace → Waktu** → **Blok Level Dampak** (garis warna level + label teks level + estimasi pulih + badge status sesi `Sesuai rencana` / `Tambahan` / `Perkiraan`). Paragraf narasi insight dipindahkan ke `Detail Activity`. |
-| **5** | `Detail Activity` kurang rinci | **Diperkaya sesuai Matriks Data §3.2:** Header `Jarak → Pace → Dampak`, chip `"Kenapa?"`, kartu insight rule-based, grafik multi-layer interaktif (`Pace + HR + Elevasi + garis target pace + anotasi drift`) tersinkron ke peta rute & haptic, bar distribusi 5 zona (waktu & %), tabel Lap/Split (jarak, durasi, pace, HR, cadence, elevasi), expandable `Detail teknis` & `Penjelasan`. |
+| **4** | Kartu lari terbaru terlalu padat teks insight | **Kartu Beranda hanya menampilkan ringkasan padat (selaras Hi-Fi Wave 1):** Header `Tanggal · Tipe Lari` + badge `PB` (bila ada) → **Jarak · Pace · Waktu** → **Blok Level Dampak** (**bar dampak 5 segmen** + label level + estimasi pulih + badge status sesi `Sesuai rencana` / `Tambahan` / `Perkiraan`) → **mini bar chart split** per lap/km. Paragraf narasi insight dipindahkan ke `Detail Activity`. |
+| **5** | `Detail Activity` kurang rinci | **Diperkaya sesuai Matriks Data §3.2 & urutan Hi-Fi Wave 1:** `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` → `Kartu Dampak` (verdict, estimasi pulih, narasi rule-based, preview sesi besok bila Mode Training, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** (`Pace`, `Detak Jantung`, `Elevasi`, tersinkron 1 scrubber ke peta & haptic) → **Bar Distribusi 5 Zona (1 baris)** → **Tabel 5 Lap pertama (+ lipat sisanya `… N lap`)** → **Akordeon `Detail teknis` & `Penjelasan`**. |
 | **6** | `Detail Activity` & `Performa` kurang data-oriented | **`Performa` diperkaya dengan:** 1) Kurva Fitness (`CTL`), Fatigue (`ATL`), dan Form (`TSB`) + pita `Zona Optimal`; 2) Grafik batang Volume (km & jam per minggu/bulan); 3) Grafik bar tumpuk Distribusi Intensitas Zona per minggu; 4) Grafik tren *Pace pada HR sama* (`Efficiency Factor` pada lari aerobik); 5) Tabel & badge Rekor PB (1K, 5K, 10K, HM, FM). |
 
 ---
@@ -182,28 +183,49 @@ stateDiagram-v2
   2. `Readiness` (`Optimal` / `Cukup` / `Perlu pulih`, disertai warna indikator & teks).
   3. `Training load` (beban saat ini dibanding target/rata-rata ATL, mis. `48 / 52`).
   4. `Sleep score` (skor terbaru dari wellness Intervals.icu, atau `—` jika tidak tersedia hari ini).
-- **FR-02.2 Tile Lebar Dinamis per Mode:** Berubah otomatis sesuai mode aktif (`Free`, `Training`, `Recovery`, `Jeda`). Pada mode `Training`, menampilkan minggu/fase aktif, jadwal sesi terdekat, tag saran pakaian (jika ada), dan tombol `Lihat sesi`.
-- **FR-02.3 Daftar Aktivitas:** Aktivitas terbaru tampil dalam **kartu besar** dengan urutan baca: `Tanggal & Tipe → Jarak → Pace → Waktu → Blok Dampak Ringkas` (indikator warna + teks level dampak + estimasi jam pulih + badge status sesi/PB). Aktivitas lebih lama tampil dalam baris daftar ringkas dengan pagination/scroll.
+- **FR-02.2 Tile Lebar Dinamis per Mode & Prompt Hari Kosong (Hi-Fi Wave 1):** Berubah otomatis sesuai mode aktif (`Free`, `Training`, `Recovery`, `Jeda`):
+  - **Mode `Free`:** Menampilkan eyebrow `SARAN HARI INI`, **saran latihan harian deterministik** (mis. `Easy 6–8 km · Z2 · 5:50–6:20`), teks progres volume terhadap target mingguan (`Minggu ini 12 / 20 km`) beserta **progress bar mingguan**, dan CTA `Punya event? Buat program`.
+  - **Mode `Training`:** Menampilkan eyebrow jadwal, minggu berjalan, dan fase aktif (mis. `BESOK · MINGGU 6/12 · BUILD`), judul sesi berikutnya (mis. `Threshold 3×10' @ 4:50/km`), ringkasan **progres event (%) + estimasi waktu finish** (`Event 42% · Est. finish 1:55`) beserta **progress bar block**, tag saran pakaian (jika ada), dan CTA `Lihat sesi`.
+  - **Prompt Hari Kosong di Beranda (Mode `Training`):** Bila ada sesi terlewat berstatus `needs_confirmation`, tampilkan banner prompt inline langsung di bawah Tile Lebar (mis. `"Rab 20 Nov: Easy 6 km belum ada lari. Skip, atau belum tercatat?"` dengan tombol aksi **`Skip`** dan **`Belum tercatat`**) agar pengguna dapat merespons langsung tanpa harus membuka tab `Plan`.
+  - **Mode `Recovery` & `Jeda`:** Menampilkan status pemulihan pasca-race atau status pembekuan latihan sementara sesuai aturan §5.
+- **FR-02.3 Kartu Lari Terbaru & Riwayat Dikelompokkan per Minggu:**
+  - **Kartu Lari Terbaru:** Menampilkan header `Tanggal · Tipe Lari` (mis. `KAM 21 NOV · THRESHOLD`) + badge `PB` (bila ada) → metrik 3 kolom (`Jarak`, `Pace`, `Waktu`) → Blok **Level Dampak** dengan **bar dampak 5 segmen**, label level (`Ringan`–`Sangat Berat`), estimasi pulih (`Pemulihan ±24 jam`), dan badge status sesi (`Sesuai rencana` di Mode Training, atau `Tambahan` / `Perkiraan` bila relevan) → **mini bar chart split** (per km/lap) di bagian bawah kartu.
+  - **Riwayat Aktivitas per Minggu:** Daftar aktivitas lebih lama dikelompokkan berdasarkan minggu kalender dengan header rentang tanggal + total volume minggu tersebut (mis. `Minggu 18–24 Nov · 32 km` pada Mode Free, atau `32 / 45 km` pada Mode Training). Setiap baris riwayat menampilkan tanggal, **judul/tipe tiap lari** (mis. `Tempo 8.0 km`, `Long run`), badge `Tambahan` bila di luar sesi rencana utama, serta jarak & pace.
 - **FR-02.4 Sinkronisasi Otomatis saat Dibuka & Pull-to-Refresh:** Setiap aplikasi dibuka (foreground) atau ditarik ke bawah, aplikasi melakukan sinkronisasi delta dari backend (dan memicu tarik aktivitas terbaru dari Intervals.icu jika webhook tertunda).
 
 **Acceptance Criteria `FR-02`:**
 - Saat membuka aplikasi dalam kondisi offline atau jaringan lambat, 4 tile + daftar aktivitas terakhir tampil dalam < 300 ms dari cache lokal SQLite.
-- Kartu lari terbaru tidak memuat paragraf teks insight panjang; detail narasi hanya berada di `Detail Activity`.
+- Mode `Free` menampilkan saran harian deterministik + progress bar mingguan; Mode `Training` menampilkan progres minggu/event (`Minggu X/Y`), estimasi waktu finish, dan prompt hari kosong langsung di Beranda saat terdapat sesi `needs_confirmation`.
+- Kartu lari terbaru tidak memuat paragraf teks insight panjang; kartu menampilkan tipe lari, bar dampak 5 segmen, dan mini bar chart split, sedangkan riwayat di bawahnya terkelompok per minggu dengan judul/tipe masing-masing lari.
 
 ---
 
 ### `FR-03` Detail Activity & Engine Dampak (Rule-Based)
-- **FR-03.1 Ringkasan Utama:** Mengikuti urutan baca `Jarak → Pace → Dampak`. Menampilkan `headline`, `summary`, level dampak (`Ringan`, `Sedang`, `Berat`, `Sangat Berat`), badge `Sesuai rencana` / `Lebih keras` / `Di bawah target` / `Tambahan` (jika mode Training), dan badge `Perkiraan` apabila tidak ada data HR.
-- **FR-03.2 Transparansi `"Kenapa?"`:** Mengetuk chip `"Kenapa?"` membuka bottom sheet berisi faktor-faktor rule-based (nilai aktual vs ambang/target beserta status tiap faktor).
-- **FR-03.3 Expandable `"Detail teknis"` & `"Penjelasan"`:** Mengetuk masing-masing tombol membuka panel inline di halaman yang sama (metrik lanjutan di `Detail teknis`; definisi singkat istilah seperti GAP, HR Drift, rTSS, CTL/ATL di `Penjelasan`).
-- **FR-03.4 Grafik Interaktif & Peta Tersinkron:**
-  - Grafik multi-layer menampilkan **Pace (biru)**, **HR (koral)**, dan **Elevasi (area abu-abu)** dalam satu sumbu waktu/jarak, disertai garis putus-putus **target pace sesi** (jika ada) dan **anotasi insight** (mis. titik mulai HR drift).
-  - Menggeser jari (*scrubber*) di grafik menampilkan tooltip nilai presisi (`pace`, `HR`, `elevasi`, `km`), memindahkan marker posisi di peta rute secara real-time, dan memicu haptic ringan pada titik penanda penting (mis. batas lap/anotasi).
-- **FR-03.5 Distribusi Zona & Tabel Lap:** Menampilkan 5-zone stacked bar + persentase/durasi (mengikuti Zone Model aktif; bila HR kosong, dihitung dari pace + label `Perkiraan`), serta tabel lap/split per kilometer atau manual lap.
+Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 Kolom → Strip 4 Metrik Sekunder → Peta Rute → Kartu Dampak → 3 Panel Grafik Terpisah → Bar Zona 1 Baris → Tabel 5 Lap (+ lipat sisanya) → Akordeon `Detail teknis` & `Penjelasan`**.
+
+- **FR-03.1 Ringkasan Utama 3 Kolom & Strip 4 Metrik Sekunder:**
+  - Header menampilkan tombol kembali, `Tanggal · Tipe Lari` (mis. `Kam 21 Nov · Threshold`), dan menu aksi `•••` (catatan & gear).
+  - **Ringkasan 3 Kolom:** `Jarak → Pace → Dampak` (`10.2 km`, `4:58 /km`, `Sedang`).
+  - **Strip 4 Metrik Sekunder:** `Waktu` (`51:10`), `HR rata / maks` (`164 / 181`), `Elevasi` (`+82 m`), dan `Cadence` (`176`).
+- **FR-03.2 Peta Rute & Kartu Dampak:**
+  - **Peta Rute:** Menampilkan jalur GPS dark-mode yang penanda posisinya bergerak real-time mengikuti scrubber grafik.
+  - **Kartu Dampak:** Tepat di bawah peta; menampilkan label `DAMPAK` + badge verdict (`Sesuai rencana` / `Lebih keras` / `Di bawah target` / `Tambahan`), subjudul `Beban <level> · Pulih ±X jam`, narasi insight rule-based, **preview sesi besok** pada Mode Training bila ada sesi terjadwal (mis. `Besok: Easy 5 km`), chip **`Kenapa?`** (membuka bottom sheet berisi faktor pemicu: `Nama Metrik`, `Nilai Aktual`, `Ambang Batas / Target`, `Status`), serta chip **`Atur zona`** (pintasan menuju pengaturan Zone Model di Profil; ditambah chip `Perkiraan` bila data HR kosong).
+- **FR-03.3 Tiga Panel Grafik Terpisah & Scrubber Tersinkron:**
+  - Menampilkan **3 panel grafik terpisah secara vertikal** di bawah section `GRAFIK`:
+    1. **Panel `PACE`:** garis biru dengan ringkasan rata-rata & garis putus-putus target pace sesi (mis. `rata 4:58 /km · target 4:50`).
+    2. **Panel `DETAK JANTUNG`:** garis koral dengan ringkasan rata/maks bpm (mis. `rata 164 · maks 181 bpm`), badge `drift +X%`, serta penanda visual titik mulai drift.
+    3. **Panel `ELEVASI`:** area abu-abu dengan total kenaikan elevasi (`naik +82 m`).
+  - Panel `PACE` dan `DETAK JANTUNG` menampilkan garis & area abu-abu profil elevasi di latar sebagai pembanding topografi.
+  - Menggeser jari (*scrubber*) di salah satu panel menyinkronkan garis vertikal & tooltip nilai presisi pada **ketiga panel sekaligus**, menggerakkan marker posisi di Peta Rute secara real-time, dan memicu haptic ringan pada batas lap/km serta titik anotasi drift.
+- **FR-03.4 Distribusi Zona (Bar 1 Baris) & Tabel 5 Lap (+ Lipat Sisanya):**
+  - **Distribusi Zona:** Menampilkan 5-zone stacked bar dalam **1 baris** ringkas beserta persentase (`Z1`–`Z5`) sesuai Zone Model aktif (bila HR kosong, dihitung dari zona pace + label `Perkiraan`).
+  - **Tabel Lap / Split:** Menampilkan kolom `Lap`, `Jarak`, `Pace`, `HR`, `Cad`, `Elev` untuk **5 lap pertama**, dan **melipat sisa lap** ke baris ringkas expandable (`… N lap`) agar pengguna dapat membuka seluruh lap bila diperlukan tanpa membuat halaman terlalu panjang.
+- **FR-03.5 Akordeon `"Detail teknis"` & `"Penjelasan"`:** Mengetuk masing-masing akordeon di bagian bawah membuka panel inline di halaman yang sama (`Detail teknis · 9 metrik` berisi `NGP`, `GAP`, `IF`, `rTSS`, `hrTSS`, `HR Drift %`, `Efficiency Factor`, `Avg Cadence`, `Elevation Gain/Loss`; `Penjelasan · 6 istilah` berisi glosarium ringkas dalam bahasa awam).
 
 **Acceptance Criteria `FR-03`:**
 - Aktivitas tanpa data HR tetap bisa dianalisis menggunakan `rTSS` dan zona pace, serta konsisten menampilkan chip `Perkiraan` dan menyembunyikan metrik `HR Drift`.
-- Scrubbing grafik berjalan lancar (target 60fps) dan langsung menggeser marker pada peta rute.
+- Scrubbing pada salah satu dari 3 panel grafik menggerakkan garis scrubber pada seluruh panel dan marker pada peta rute pada 60fps.
+- Tabel Lap menampilkan maksimal 5 baris awal secara default dan memungkinkan pengguna memperluas sisa lap yang terlipat; chip `Atur zona` menavigasi ke pengaturan Zone Model.
 
 ---
 

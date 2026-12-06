@@ -329,7 +329,7 @@ class _TopSummaryRow extends StatelessWidget {
           Expanded(
             flex: 3,
             child: _TopCol(
-              value: impact?.levelLabel ?? '—',
+              value: impact?.shortLevelLabel ?? '—',
               label: 'Dampak',
               valueStyle: TextStyle(
                 color: levelColor,
@@ -519,7 +519,7 @@ class _ImpactSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Beban ${impact.levelLabel.toLowerCase()} · Pulih ${formatRecoveryHours(impact.recoveryHours)}',
+            'Beban ${impact.shortLevelLabel.toLowerCase()} · Pulih ${formatRecoveryHours(impact.recoveryHours)}',
             style: AppTheme.tabularNums(
               const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
             ),

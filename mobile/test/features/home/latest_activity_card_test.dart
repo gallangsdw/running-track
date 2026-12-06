@@ -32,7 +32,7 @@ void main() {
         pbBadges: const ['10k'],
         impactAnalysis: const ImpactAnalysis(
           level: 'berat',
-          levelLabel: 'Berat',
+          levelLabel: 'Dampak Berat',
           verdict: 'on_plan',
           verdictLabel: 'Sesuai rencana',
           headline: 'Stimulus ambang terkendali',
@@ -69,6 +69,21 @@ void main() {
       expect(find.text('49:40'), findsOneWidget);
       expect(find.text('LEVEL DAMPAK'), findsOneWidget);
       expect(find.text('Berat'), findsOneWidget);
+      expect(find.text('Dampak Berat'), findsNothing);
+      expect(
+        const ImpactAnalysis(
+          level: 'ringan',
+          levelLabel: 'Dampak Ringan',
+          verdict: 'extra',
+          verdictLabel: 'Tambahan',
+          headline: '',
+          summary: '',
+          recoveryHours: 4,
+          isEstimated: false,
+          factors: [],
+        ).shortLevelLabel,
+        'Ringan',
+      );
       expect(find.text('Pemulihan ±28 jam'), findsOneWidget);
       expect(find.text('Sesuai rencana'), findsOneWidget);
       expect(find.text('Perkiraan'), findsOneWidget);

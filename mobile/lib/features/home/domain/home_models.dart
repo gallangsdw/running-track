@@ -81,6 +81,27 @@ class ImpactAnalysis {
   final DriftAnnotation? driftAnnotation;
   final List<ImpactFactor> factors;
 
+  String get shortLevelLabel {
+    final trimmed = levelLabel.trim();
+    if (trimmed.toLowerCase().startsWith('dampak ')) {
+      final stripped = trimmed.substring(7).trim();
+      if (stripped.isNotEmpty) return stripped;
+    }
+    if (trimmed.isNotEmpty) return trimmed;
+    switch (level) {
+      case 'ringan':
+        return 'Ringan';
+      case 'sedang':
+        return 'Sedang';
+      case 'berat':
+        return 'Berat';
+      case 'sangat_berat':
+        return 'Sangat Berat';
+      default:
+        return 'Ringan';
+    }
+  }
+
   factory ImpactAnalysis.fromJson(Map<String, dynamic> json) {
     final rawFactors = json['factors'] as List<dynamic>? ?? const [];
     final rawDrift = json['drift_annotation'] as Map<String, dynamic>?;

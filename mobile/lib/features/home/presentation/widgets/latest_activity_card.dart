@@ -158,7 +158,7 @@ class LatestActivityCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      impact?.levelLabel ?? 'Dampak dihitung',
+                      impact?.shortLevelLabel ?? 'Dampak dihitung',
                       style: TextStyle(
                         color: levelColor,
                         fontSize: 18,

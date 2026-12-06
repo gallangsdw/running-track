@@ -39,8 +39,8 @@ class ActivityInteractiveChart extends StatefulWidget {
 }
 
 class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
-  static const double _panelHeight = 118;
-  static const EdgeInsets _padding = EdgeInsets.fromLTRB(6, 10, 6, 8);
+  static const double _panelHeight = 156;
+  static const EdgeInsets _padding = EdgeInsets.fromLTRB(44, 12, 8, 22);
 
   late _PreparedSeries _prepared;
   int? _lastHapticBoundary;
@@ -142,7 +142,8 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
       if (widget.maxHr != null) 'maks ${widget.maxHr} bpm',
     ].join(' · ');
 
-    final elevSummary = 'naik ${formatElevation(widget.elevGainM ?? _prepared.computedElevGain)}';
+    final elevSummary =
+        'naik ${formatElevation(widget.elevGainM ?? _prepared.computedElevGain)}';
 
     final driftLabel = widget.hrDriftPct != null
         ? 'drift ${widget.hrDriftPct! >= 0 ? '+' : ''}${widget.hrDriftPct!.toStringAsFixed(0)}%'
@@ -155,8 +156,12 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
           title: 'PACE',
           titleColor: t.pace,
           summary: paceSummary,
+          legends: [
+            (color: t.pace, label: 'Pace'),
+            if (targetPaceAvg != null) (color: t.muted, label: 'Target'),
+            (color: t.elev, label: 'Elevasi'),
+          ],
           height: _panelHeight,
-          padding: _padding,
           onScrub: _updateIndexFromLocalX,
           onClear: () {
             widget.activeIndex.value = null;
@@ -177,13 +182,18 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
           ),
         ),
         if (_prepared.hasHr) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           _ChartPanelCard(
             title: 'DETAK JANTUNG',
             titleColor: t.hr,
             summary: hrSummary,
+            legends: [
+              (color: t.hr, label: 'HR'),
+              if (_prepared.driftIndex != null)
+                (color: t.fatigue, label: 'Drift'),
+              (color: t.elev, label: 'Elevasi'),
+            ],
             height: _panelHeight,
-            padding: _padding,
             onScrub: _updateIndexFromLocalX,
             onClear: () {
               widget.activeIndex.value = null;
@@ -205,13 +215,15 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         _ChartPanelCard(
           title: 'ELEVASI',
           titleColor: t.elev,
           summary: elevSummary,
+          legends: [
+            (color: t.elev, label: 'Elevasi (m)'),
+          ],
           height: _panelHeight,
-          padding: _padding,
           onScrub: _updateIndexFromLocalX,
           onClear: () {
             widget.activeIndex.value = null;
@@ -235,8 +247,8 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
         Text(
           widget.driftAnnotation?.detected == true &&
                   widget.driftAnnotation?.note != null
-              ? '▲ Anotasi drift: ${widget.driftAnnotation!.note} · Scrubber menggerakkan peta & haptic\nGaris & area abu-abu pada grafik Pace dan HR = profil elevasi sebagai pembanding'
-              : 'Geser grafik untuk menggerakkan garis scrubber, peta rute & haptic · Area abu-abu = profil elevasi pembanding',
+              ? '▲ Anotasi drift: ${widget.driftAnnotation!.note} · Geser grafik untuk melihat angka presisi, peta rute & haptic'
+              : 'Geser jari pada grafik mana pun untuk menggerakkan scrubber, peta rute & haptic (ketuk ganda untuk sembunyikan)',
           style: TextStyle(color: t.muted, fontSize: 11, height: 1.4),
         ),
       ],
@@ -249,8 +261,8 @@ class _ChartPanelCard extends StatelessWidget {
     required this.title,
     required this.titleColor,
     required this.summary,
+    required this.legends,
     required this.height,
-    required this.padding,
     required this.onScrub,
     required this.onClear,
     required this.staticPainter,
@@ -260,8 +272,8 @@ class _ChartPanelCard extends StatelessWidget {
   final String title;
   final Color titleColor;
   final String summary;
+  final List<({Color color, String label})> legends;
   final double height;
-  final EdgeInsets padding;
   final void Function(double dx, double width) onScrub;
   final VoidCallback onClear;
   final CustomPainter staticPainter;
@@ -304,6 +316,37 @@ class _ChartPanelCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: legends
+                  .map(
+                    (item) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: item.color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          item.label,
+                          style: TextStyle(
+                            color: t.muted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                  .toList(),
             ),
             const SizedBox(height: 6),
             LayoutBuilder(
@@ -577,7 +620,9 @@ class _StaticPanelPainter extends CustomPainter {
       );
     }
 
-    // Gambar profil elevasi abu-abu (penuh di panel ELEVASI, latar tipis di Pace & HR).
+    _drawYAxisLabels(canvas, plotRect);
+    _drawXAxisLabels(canvas, plotRect);
+
     _drawElevationBackdrop(
       canvas,
       plotRect,
@@ -650,6 +695,88 @@ class _StaticPanelPainter extends CustomPainter {
             .toDouble();
         tp.paint(canvas, Offset(labelX, plotRect.bottom - tp.height - 2));
       }
+    }
+  }
+
+  void _drawYAxisLabels(Canvas canvas, Rect plotRect) {
+    final labels = switch (kind) {
+      _PanelKind.pace => [
+          formatPace(series.minPace, includeUnit: false),
+          formatPace((series.minPace + series.maxPace) / 2, includeUnit: false),
+          formatPace(series.maxPace, includeUnit: false),
+        ],
+      _PanelKind.hr => [
+          '${series.maxHr.round()}',
+          '${((series.minHr + series.maxHr) / 2).round()}',
+          '${series.minHr.round()}',
+        ],
+      _PanelKind.elev => [
+          '${series.maxAlt.round()}m',
+          '${((series.minAlt + series.maxAlt) / 2).round()}m',
+          '${series.minAlt.round()}m',
+        ],
+    };
+
+    for (var i = 0; i < 3; i++) {
+      final y = plotRect.top + (plotRect.height / 2) * i;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: labels[i],
+          style: TextStyle(
+            color: tokens.muted,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = math.max(0.0, plotRect.left - tp.width - 6);
+      final dy = (y - tp.height / 2).clamp(0.0, plotRect.bottom - tp.height / 2);
+      tp.paint(canvas, Offset(x, dy.toDouble()));
+    }
+  }
+
+  void _drawXAxisLabels(Canvas canvas, Rect plotRect) {
+    final totalKm = series.cumulativeKm.isNotEmpty ? series.cumulativeKm.last : 0.0;
+    final totalSec = series.stream.timeSec.isNotEmpty ? series.stream.timeSec.last : 0;
+
+    final useKm = totalKm >= 0.4;
+    final texts = useKm
+        ? [
+            '0 km',
+            '${(totalKm / 2).toStringAsFixed(1)} km',
+            '${totalKm.toStringAsFixed(1)} km',
+          ]
+        : [
+            '0:00',
+            formatDurationClock(totalSec / 2),
+            formatDurationClock(totalSec),
+          ];
+
+    for (var i = 0; i < 3; i++) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: texts[i],
+          style: TextStyle(
+            color: tokens.muted,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+
+      final double x;
+      if (i == 0) {
+        x = plotRect.left;
+      } else if (i == 1) {
+        x = plotRect.left + (plotRect.width - tp.width) / 2;
+      } else {
+        x = plotRect.right - tp.width;
+      }
+      tp.paint(canvas, Offset(x, plotRect.bottom + 5));
     }
   }
 
@@ -806,7 +933,8 @@ class _PanelScrubberOverlayPainter extends CustomPainter {
         final p = series.stream.paceSec[idx];
         dotY = series.yForPace(p, plotRect);
         dotColor = tokens.pace;
-        valueLabel = '${formatDurationClock(timeSec)} · $kmText km · ${formatPace(p)}';
+        valueLabel =
+            '${formatDurationClock(timeSec)} · $kmText km · ${formatPace(p)}';
       case _PanelKind.hr:
         final h = idx < series.stream.hr.length ? series.stream.hr[idx] : null;
         dotY = series.yForHr(h, plotRect);

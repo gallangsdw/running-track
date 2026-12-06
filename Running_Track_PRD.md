@@ -218,12 +218,12 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
   - Panel `PACE` dan `DETAK JANTUNG` menampilkan garis & area abu-abu profil elevasi di latar sebagai pembanding topografi.
   - Menggeser jari (*scrubber*) di salah satu panel menyinkronkan garis vertikal & tooltip nilai presisi pada **ketiga panel sekaligus**, menggerakkan marker posisi di Peta Rute secara real-time, dan memicu haptic ringan pada batas lap/km serta titik anotasi drift.
 - **FR-03.4 Distribusi Zona (Bar 1 Baris) & Tabel 5 Lap (+ Lipat Sisanya):**
-  - **Distribusi Zona:** Menampilkan 5-zone stacked bar dalam **1 baris** ringkas beserta persentase (`Z1`–`Z5`) sesuai Zone Model aktif (bila HR kosong, dihitung dari zona pace + label `Perkiraan`).
+  - **Distribusi Zona:** Menampilkan 5-zone stacked bar dalam **1 baris** ringkas beserta persentase (`Z1`–`Z5`) sesuai Zone Model aktif (`HR Zones / % LTHR` sebagai default; bila data HR kosong atau coverage HR `< 50%`, fallback ke zona pace + label `Perkiraan`).
   - **Tabel Lap / Split:** Menampilkan kolom `Lap`, `Jarak`, `Pace`, `HR`, `Cad`, `Elev` untuk **5 lap pertama**, dan **melipat sisa lap** ke baris ringkas expandable (`… N lap`) agar pengguna dapat membuka seluruh lap bila diperlukan tanpa membuat halaman terlalu panjang.
 - **FR-03.5 Akordeon `"Detail teknis"` & `"Penjelasan"`:** Mengetuk masing-masing akordeon di bagian bawah membuka panel inline di halaman yang sama (`Detail teknis · 9 metrik` berisi `NGP`, `GAP`, `IF`, `rTSS`, `hrTSS`, `HR Drift %`, `Efficiency Factor`, `Avg Cadence`, `Elevation Gain/Loss`; `Penjelasan · 6 istilah` berisi glosarium ringkas dalam bahasa awam).
 
 **Acceptance Criteria `FR-03`:**
-- Aktivitas tanpa data HR tetap bisa dianalisis menggunakan `rTSS` dan zona pace, serta konsisten menampilkan chip `Perkiraan` dan menyembunyikan metrik `HR Drift`.
+- Aktivitas tanpa data HR atau dengan coverage HR `< 50%` tetap bisa dianalisis menggunakan `rTSS` dan fallback ke zona pace, serta konsisten menampilkan chip `Perkiraan` dan menyembunyikan metrik `HR Drift`.
 - Scrubbing pada salah satu dari 3 panel grafik menggerakkan garis scrubber pada seluruh panel dan marker pada peta rute pada 60fps.
 - Tabel Lap menampilkan maksimal 5 baris awal secara default dan memungkinkan pengguna memperluas sisa lap yang terlipat; chip `Atur zona` menavigasi ke pengaturan Zone Model.
 
@@ -265,15 +265,16 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
 ### `FR-06` Tab Profil, Zone Model & Gear
 - **FR-06.1 Koneksi & Sinkronisasi:** Menampilkan status koneksi Intervals.icu, waktu sinkronisasi terakhir, tombol sinkronisasi manual, serta akses menu **Impor File Riwayat** (`.fit`/`.tcx`/`.gpx`/`.zip`).
 - **FR-06.2 Zone Model & Input Threshold:**
-  - Antarmuka pemilihan model zona (`Wizard` untuk pemula & `Advanced` untuk pemilihan manual): **`% Threshold Pace`** (default), **`Daniels / VDOT`**, **`Berbasis Event`**, dan **`HR Zones`**.
-  - Pengguna menginput/memperbarui nilai threshold (`Threshold Pace`, `LTHR`, `HR Max`). Menyimpan perubahan memicu **recalculation seluruh zona & load** di backend.
+  - Antarmuka pemilihan model zona (`Wizard` untuk pemula & `Advanced` untuk pemilihan manual): **`HR Zones / % LTHR`** *(default)*, serta opsi lanjutan **`% Threshold Pace`**, **`Daniels / VDOT`**, dan **`Berbasis Event`**.
+  - Pengguna menginput/memperbarui nilai threshold (`LTHR`, `HR Max`, `Threshold Pace`). Menyimpan perubahan memicu **recalculation seluruh zona & load** di backend.
+  - Saat data HR kosong atau coverage HR tidak memadai (`< 50%`), perhitungan zona otomatis fallback ke zona pace dengan badge `Perkiraan` (sesuai `FR-03`).
 - **FR-06.3 Gear (Sepatu & Pakaian):**
   - Tambah/edit/arsipkan sepatu (nama, jarak maksimal target, odometer otomatis terakumulasi dari lari yang tertaut, pilihan sepatu default).
   - Tambah/edit item pakaian dengan tag kategori sesi (`Easy`, `Speed`, `Long`) untuk menyuplai saran pakaian pada `Detail Sesi` dan `Beranda`.
 - **FR-06.4 Preferensi Aplikasi:** Toggle tema **Dark (default)** / **Light** dan pengaturan visibilitas/urutan tile Beranda.
 
 **Acceptance Criteria `FR-06`:**
-- Mengubah `Threshold Pace` di Profil memicu recalculation metrik di backend dan memperbarui distribusi zona serta skor `CTL`/`ATL` pada seluruh tab setelah sinkronisasi selesai.
+- Mengubah `LTHR` atau `Threshold Pace` di Profil memicu recalculation metrik di backend dan memperbarui distribusi zona serta skor `CTL`/`ATL` pada seluruh tab setelah sinkronisasi selesai.
 
 ---
 

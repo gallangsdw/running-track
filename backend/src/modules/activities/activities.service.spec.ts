@@ -11,6 +11,7 @@ import {
   gears,
   personalBests,
   plannedSessions,
+  trainingBlocks,
 } from '../../database/schema';
 import { LocalStreamStorage } from '../integrations/storage/local-stream.storage';
 import { MetricsService } from '../metrics/metrics.service';
@@ -26,6 +27,8 @@ function createActivitiesMockDb(seed: {
   pbs?: Array<Record<string, unknown>>;
   gears?: Array<Record<string, unknown>>;
   activityGears?: Array<{ activityId: string; gearId: string }>;
+  blocks?: Array<Record<string, unknown>>;
+  plannedSessions?: Array<Record<string, unknown>>;
 }) {
   const store = {
     activities: seed.activities,
@@ -33,6 +36,8 @@ function createActivitiesMockDb(seed: {
     pbs: seed.pbs ?? [],
     gears: seed.gears ?? [],
     activityGears: seed.activityGears ?? [],
+    blocks: seed.blocks ?? [],
+    plannedSessions: seed.plannedSessions ?? [],
   };
 
   function rowsFor(table: unknown): Array<Record<string, unknown>> {
@@ -41,7 +46,8 @@ function createActivitiesMockDb(seed: {
     if (table === personalBests) return store.pbs;
     if (table === gears) return store.gears;
     if (table === activityGears) return store.activityGears as unknown as Array<Record<string, unknown>>;
-    if (table === plannedSessions) return [];
+    if (table === trainingBlocks) return store.blocks;
+    if (table === plannedSessions) return store.plannedSessions;
     return [];
   }
 
@@ -72,6 +78,7 @@ function createActivitiesMockDb(seed: {
     let targetTable: unknown = null;
     let joinedGear = false;
     let limitNum: number | null = null;
+    let offsetNum = 0;
     let whereStrings: string[] = [];
 
     const chain = {
@@ -90,26 +97,32 @@ function createActivitiesMockDb(seed: {
       orderBy: () => chain,
       limit: (n: number) => {
         limitNum = n;
-        const r = resolveRows();
-        return Promise.resolve(r.slice(0, limitNum));
+        return chain;
       },
-      offset: () => resolveRows(),
+      offset: (n: number) => {
+        offsetNum = n;
+        return chain;
+      },
       then: (resolve: (val: unknown) => void) => resolve(resolveRows()),
     };
 
     const resolveRows = () => {
+      let rows: Array<Record<string, unknown>>;
       if (joinedGear && targetTable === activityGears) {
-        return store.activityGears
+        rows = store.activityGears
           .map((link) => store.gears.find((g) => g.id === link.gearId))
-          .filter(Boolean);
-      }
-      if (targetTable === gears) {
+          .filter((g): g is Record<string, unknown> => Boolean(g));
+      } else if (targetTable === gears) {
         const uuidFilters = whereStrings.filter((s) => s.includes('-'));
-        if (uuidFilters.length > 0) {
-          return store.gears.filter((g) => uuidFilters.includes(String(g.id)));
-        }
+        rows =
+          uuidFilters.length > 0
+            ? store.gears.filter((g) => uuidFilters.includes(String(g.id)))
+            : rowsFor(targetTable);
+      } else {
+        rows = rowsFor(targetTable);
       }
-      return rowsFor(targetTable);
+      const sliced = offsetNum > 0 ? rows.slice(offsetNum) : rows;
+      return limitNum !== null ? sliced.slice(0, limitNum) : sliced;
     };
 
     return chain;
@@ -142,6 +155,9 @@ function createActivitiesMockDb(seed: {
           if (table === activities && store.activities.length > 0) {
             if ('notes' in patch) {
               store.activities[0].notes = patch.notes;
+            }
+            if ('title' in patch) {
+              store.activities[0].title = patch.title;
             }
           } else if (table === gears) {
             const targetIds = extractStrings(expr).filter((s) => s.includes('-'));
@@ -265,6 +281,19 @@ describe('ActivitiesService', () => {
         { id: GEAR_2, type: 'shoe', name: 'Superblast 2', brand: 'ASICS', totalDistanceM: 0, maxDistanceM: 800000 },
       ],
       activityGears: [{ activityId: ACT_ID, gearId: GEAR_1 }],
+      blocks: [{ id: 'blk-1', userId: 'u1', status: 'active' }],
+      plannedSessions: [
+        {
+          id: 'ps-next',
+          blockId: 'blk-1',
+          scheduledDate: '2026-12-07',
+          title: 'Threshold 8 km',
+          sessionType: 'threshold',
+          targetDistanceM: 8000,
+          targetDurationSec: 2400,
+          status: 'scheduled',
+        },
+      ],
     });
 
     const service = new ActivitiesService(
@@ -275,15 +304,23 @@ describe('ActivitiesService', () => {
           zoneModel: 'threshold_pace',
           thresholdPaceSec: 300,
         }),
+        resolveAppMode: async () => 'training',
       } as unknown as MetricsService,
     );
 
     const detail = await service.getActivityDetail('u1', ACT_ID);
     expect(detail.rtss).toBe(72.5);
     expect(detail.intensityFactor).toBe(1.02);
+    expect(detail.runTypeLabel).toBe('Easy');
+    expect(detail.title).toBe('Easy 10.0 km');
+    expect(detail.nextPlannedSession?.id).toBe('ps-next');
     expect(detail.pbBadges).toEqual(['10k']);
     expect(detail.laps).toHaveLength(1);
     expect(detail.gears).toHaveLength(1);
+
+    const list = await service.listActivities('u1', { limit: 10, offset: 0 });
+    expect(list.items[0].title).toBe('Easy 10.0 km');
+    expect(list.items[0].runTypeLabel).toBe('Easy');
 
     const mobileStream = await service.getActivityStreams('u1', ACT_ID, 'mobile');
     expect(mobileStream.resolution).toBe('mobile');
@@ -294,9 +331,11 @@ describe('ActivitiesService', () => {
     expect((fullStream.stream as { time: number[] }).time).toEqual([0, 1, 2]);
 
     const updated = await service.updateActivity('u1', ACT_ID, {
+      title: 'Teman Pagi di GBK',
       notes: 'Pagi sejuk di GBK',
       gearIds: [GEAR_2],
     });
+    expect(updated.title).toBe('Teman Pagi di GBK');
     expect(updated.notes).toBe('Pagi sejuk di GBK');
     expect(store.activityGears).toEqual([{ activityId: ACT_ID, gearId: GEAR_2 }]);
     expect(store.gears[0].totalDistanceM).toBe(0);

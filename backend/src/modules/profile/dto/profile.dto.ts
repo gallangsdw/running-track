@@ -16,6 +16,13 @@ export const updateProfileSettingsSchema = z.object({
   vdot: z.number().min(20).max(85).nullable().optional(),
   targetRaceDistanceM: z.number().min(400).max(200000).nullable().optional(),
   targetRaceTimeSec: z.number().min(60).max(86400).nullable().optional(),
+  weeklyTargetDistanceM: z
+    .number()
+    .int()
+    .min(5000)
+    .max(300000)
+    .nullable()
+    .optional(),
   theme: z.enum(['dark', 'light']).optional(),
   homeTilePrefs: homeTilePrefsSchema.nullable().optional(),
 });
@@ -91,6 +98,14 @@ export class UpdateProfileSettingsDto {
     description: 'Waktu race target dalam detik',
   })
   targetRaceTimeSec?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 25000,
+    description: 'Target jarak mingguan Mode Free dalam meter (null = otomatis)',
+  })
+  weeklyTargetDistanceM?: number | null;
 
   @ApiPropertyOptional({
     type: String,

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
   activities,
+  activityLaps,
   dailyWellness,
   pausePeriods,
   personalBests,
@@ -15,11 +16,20 @@ import {
 import { GearService } from '../gear/gear.service';
 import {
   PB_BUCKETS,
+  ZoneModel,
+  computeDailySuggestion,
   computeRecoveryHours,
   getFormStatus,
   getReadinessStatusInfo,
+  resolveRunTypeAndTitle,
+  resolveWeeklyTargetDistanceM,
+  resolveZoneBoundaries,
 } from '../metrics/engine';
 import { MetricsService } from '../metrics/metrics.service';
+import {
+  computeBlockProgress,
+  computeEstimatedFinishSec,
+} from '../plan/engine';
 import { SessionType } from '../plan/engine/types';
 
 export type PerformanceRange = '4w' | '3m' | '6m' | '1y';
@@ -47,6 +57,19 @@ function getIsoMondayDate(date: Date): string {
   return utc.toISOString().slice(0, 10);
 }
 
+function formatWibDate(date: Date): string {
+  return new Date(date.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+}
+
+function getIsoWeekStartYmd(ymd: string): string {
+  return getIsoMondayDate(new Date(`${ymd}T00:00:00Z`));
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const ms = Date.parse(`${ymd}T00:00:00Z`);
+  return new Date(ms + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class WellnessService {
   constructor(
@@ -59,7 +82,11 @@ export class WellnessService {
     const db = this.databaseService.db;
     const now = new Date();
     const todayDate = now.toISOString().slice(0, 10);
-    const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
+    const todayWibDate = formatWibDate(now);
+    const currentIsoWeekStart = getIsoWeekStartYmd(todayWibDate);
+    const currentIsoWeekEnd = addDaysYmd(currentIsoWeekStart, 6);
+    const thirtyFiveDaysAgo = new Date(now.getTime() - 35 * 86_400_000);
+    const thirtyDaysAgoMs = now.getTime() - 30 * 86_400_000;
 
     const [
       appMode,
@@ -68,12 +95,13 @@ export class WellnessService {
       settingsRows,
       integrationRows,
       latestJobRows,
-      weeklyActivities,
+      windowActivities,
     ] = await Promise.all([
       this.metricsService.resolveAppMode(userId),
       db
         .select({
           id: activities.id,
+          storedTitle: activities.title,
           startedAt: activities.startedAt,
           distanceM: activities.distanceM,
           elapsedSec: activities.elapsedSec,
@@ -86,6 +114,7 @@ export class WellnessService {
           impactAnalysis: activities.impactAnalysis,
           isEstimated: activities.isEstimated,
           matchStatus: activities.matchStatus,
+          plannedSessionId: activities.plannedSessionId,
         })
         .from(activities)
         .where(eq(activities.userId, userId))
@@ -123,19 +152,141 @@ export class WellnessService {
         .limit(1),
       db
         .select({
+          id: activities.id,
+          startedAt: activities.startedAt,
           distanceM: activities.distanceM,
           movingSec: activities.movingSec,
+          ngpSec: activities.ngpSec,
           rtss: activities.rtss,
           hrtss: activities.hrtss,
+          zoneSeconds: activities.zoneSeconds,
+          impactAnalysis: activities.impactAnalysis,
+          matchStatus: activities.matchStatus,
         })
         .from(activities)
         .where(
           and(
             eq(activities.userId, userId),
-            gte(activities.startedAt, sevenDaysAgo),
+            gte(activities.startedAt, thirtyFiveDaysAgo),
           ),
         ),
     ]);
+
+    const recentIds = recentRows.map((r) => r.id);
+    const recentPlannedIds = Array.from(
+      new Set(
+        recentRows
+          .map((r) => r.plannedSessionId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    const [pbRowsForRecent, lapRowsForRecent, linkedPlannedRows] =
+      await Promise.all([
+        recentIds.length > 0
+          ? db
+              .select({
+                activityId: personalBests.activityId,
+                distanceBucket: personalBests.distanceBucket,
+              })
+              .from(personalBests)
+              .where(
+                and(
+                  eq(personalBests.userId, userId),
+                  inArray(personalBests.activityId, recentIds),
+                ),
+              )
+          : Promise.resolve([]),
+        recentIds.length > 0
+          ? db
+              .select({
+                activityId: activityLaps.activityId,
+                lapIndex: activityLaps.lapIndex,
+                distanceM: activityLaps.distanceM,
+                avgPaceSec: activityLaps.avgPaceSec,
+                avgHr: activityLaps.avgHr,
+              })
+              .from(activityLaps)
+              .where(inArray(activityLaps.activityId, recentIds))
+              .orderBy(asc(activityLaps.lapIndex))
+          : Promise.resolve([]),
+        recentPlannedIds.length > 0
+          ? db
+              .select({
+                id: plannedSessions.id,
+                sessionType: plannedSessions.sessionType,
+                title: plannedSessions.title,
+              })
+              .from(plannedSessions)
+              .where(inArray(plannedSessions.id, recentPlannedIds))
+          : Promise.resolve([]),
+      ]);
+
+    const lapsByActivity = new Map<
+      string,
+      Array<{
+        lapIndex: number;
+        distanceM: number;
+        avgPaceSec: number | null;
+        avgHr: number | null;
+      }>
+    >();
+    for (const lap of lapRowsForRecent) {
+      const list = lapsByActivity.get(lap.activityId) ?? [];
+      list.push({
+        lapIndex: lap.lapIndex,
+        distanceM: lap.distanceM,
+        avgPaceSec: lap.avgPaceSec ?? null,
+        avgHr: lap.avgHr ?? null,
+      });
+      lapsByActivity.set(lap.activityId, list);
+    }
+
+    const plannedById = new Map(linkedPlannedRows.map((p) => [p.id, p]));
+
+    // Agregat historis 30–35 hari untuk helper v1.1 (Free + Training + runTypeLabel)
+    const last30dDistances: number[] = [];
+    const recent30dNgpSecs: number[] = [];
+    const currentWeekActivities: typeof windowActivities = [];
+    const completedWeekMap = new Map<string, number>();
+
+    for (const act of windowActivities) {
+      if (act.startedAt.getTime() >= thirtyDaysAgoMs) {
+        if (act.distanceM > 0) {
+          last30dDistances.push(act.distanceM);
+        }
+        if (act.distanceM >= 5000 && act.ngpSec && act.ngpSec > 0) {
+          recent30dNgpSecs.push(act.ngpSec);
+        }
+      }
+      const actWib = formatWibDate(act.startedAt);
+      const actWeekStart = getIsoWeekStartYmd(actWib);
+      if (actWeekStart === currentIsoWeekStart) {
+        currentWeekActivities.push(act);
+      } else if (actWeekStart < currentIsoWeekStart) {
+        completedWeekMap.set(
+          actWeekStart,
+          (completedWeekMap.get(actWeekStart) ?? 0) + act.distanceM,
+        );
+      }
+    }
+
+    const avgRunDistance30dM =
+      last30dDistances.length > 0
+        ? last30dDistances.reduce((sum, d) => sum + d, 0) /
+          last30dDistances.length
+        : null;
+
+    const completedIsoWeekDistancesM = Array.from(completedWeekMap.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 4)
+      .map(([, dist]) => dist);
+
+    const avgWeeklyDistance4wM =
+      completedIsoWeekDistancesM.length > 0
+        ? completedIsoWeekDistancesM.reduce((sum, d) => sum + d, 0) /
+          completedIsoWeekDistancesM.length
+        : null;
 
     const latestWellness = wellnessRows[0] ?? null;
     const todayWellness = wellnessRows.find((w) => w.date === todayDate) ?? null;
@@ -194,6 +345,23 @@ export class WellnessService {
       wellnessRows.find((w) => w.sleepScore !== null)?.sleepScore ??
       null;
 
+    const settingsRow = settingsRows[0];
+    const metricsConfig = this.metricsService.loadUserMetricsConfig
+      ? await this.metricsService.loadUserMetricsConfig(userId)
+      : {
+          zoneModel: (settingsRow?.zoneModel as ZoneModel) ?? 'threshold_pace',
+          thresholdPaceSec: settingsRow?.thresholdPaceSec ?? null,
+          lthr: settingsRow?.lthr ?? null,
+          hrMax: settingsRow?.hrMax ?? null,
+          vdot:
+            settingsRow?.vdot !== null && settingsRow?.vdot !== undefined
+              ? Number(settingsRow.vdot)
+              : null,
+          targetRaceDistanceM: settingsRow?.targetRaceDistanceM ?? null,
+          targetRaceTimeSec: settingsRow?.targetRaceTimeSec ?? null,
+        };
+    const zoneBoundaries = resolveZoneBoundaries(metricsConfig);
+
     // Mode tile payload
     let modeTile: Record<string, unknown>;
     if (appMode === 'jeda') {
@@ -222,24 +390,36 @@ export class WellnessService {
         )
         .limit(1);
 
-      const todayWibDate = new Date(now.getTime() + 7 * 3_600_000)
-        .toISOString()
-        .slice(0, 10);
+      const [blockSessions, allPbRows] = activeBlock
+        ? await Promise.all([
+            db
+              .select()
+              .from(plannedSessions)
+              .where(eq(plannedSessions.blockId, activeBlock.id))
+              .orderBy(asc(plannedSessions.scheduledDate)),
+            db
+              .select({
+                distanceBucket: personalBests.distanceBucket,
+                elapsedSec: personalBests.elapsedSec,
+                achievedAt: personalBests.achievedAt,
+              })
+              .from(personalBests)
+              .where(eq(personalBests.userId, userId)),
+          ])
+        : [[], []];
 
-      const [nextSession] = activeBlock
-        ? await db
-            .select()
-            .from(plannedSessions)
-            .where(
-              and(
-                eq(plannedSessions.blockId, activeBlock.id),
-                gte(plannedSessions.scheduledDate, todayWibDate),
-                eq(plannedSessions.status, 'scheduled'),
-              ),
-            )
-            .orderBy(asc(plannedSessions.scheduledDate))
-            .limit(1)
-        : [];
+      const nextSession =
+        blockSessions.find(
+          (s) => s.status === 'scheduled' && s.scheduledDate >= todayWibDate,
+        ) ?? null;
+
+      const missedCandidates = blockSessions.filter(
+        (s) => s.status === 'needs_confirmation',
+      );
+      const latestMissed =
+        missedCandidates.length > 0
+          ? missedCandidates[missedCandidates.length - 1]
+          : null;
 
       const daysUntilEvent = activeBlock
         ? Math.max(
@@ -252,6 +432,64 @@ export class WellnessService {
           )
         : null;
 
+      let blockMeta: Record<string, unknown> | null = null;
+      if (activeBlock) {
+        const blockStartDate =
+          blockSessions[0]?.scheduledDate ?? formatWibDate(activeBlock.createdAt);
+        const nonRestSessions = blockSessions.filter(
+          (s) => s.sessionType !== 'rest',
+        );
+        const completedNonRest = nonRestSessions.filter(
+          (s) => s.status === 'completed',
+        ).length;
+        const progress = computeBlockProgress({
+          blockStartDate,
+          eventDate: activeBlock.eventDate,
+          todayWibDate,
+          totalNonRestSessions: nonRestSessions.length,
+          completedNonRestSessions: completedNonRest,
+        });
+        const estimatedFinishSec = computeEstimatedFinishSec({
+          eventDistanceM: activeBlock.eventDistanceM,
+          recentPbs: allPbRows,
+          thresholdPaceSec: settingsRow?.thresholdPaceSec ?? null,
+          recent30dNgpSecs,
+          avgWeeklyDistance4wM,
+          now,
+        });
+
+        const currentWeekSessions = blockSessions.filter(
+          (s) =>
+            s.scheduledDate >= currentIsoWeekStart &&
+            s.scheduledDate <= currentIsoWeekEnd &&
+            s.status !== 'skipped' &&
+            typeof s.targetDistanceM === 'number',
+        );
+        const blockWeeklyTargetDistanceM =
+          currentWeekSessions.length > 0
+            ? currentWeekSessions.reduce(
+                (sum, s) => sum + (s.targetDistanceM ?? 0),
+                0,
+              )
+            : null;
+
+        blockMeta = {
+          id: activeBlock.id,
+          eventName: activeBlock.eventName,
+          eventDistanceM: activeBlock.eventDistanceM,
+          eventDate: activeBlock.eventDate,
+          daysUntilEvent,
+          methodology: activeBlock.methodology,
+          status: activeBlock.status,
+          recoveryEndDate: activeBlock.recoveryEndDate,
+          currentWeek: progress.currentWeek,
+          totalWeeks: progress.totalWeeks,
+          progressPct: progress.progressPct,
+          estimatedFinishSec,
+          weeklyTargetDistanceM: blockWeeklyTargetDistanceM,
+        };
+      }
+
       const apparelSuggestions =
         nextSession && this.gearService
           ? await this.gearService.getApparelSuggestionsForSessionType(
@@ -262,80 +500,157 @@ export class WellnessService {
 
       modeTile = {
         mode: appMode,
-        block: activeBlock
+        block: blockMeta,
+        nextSession,
+        pendingMissedSession: latestMissed
           ? {
-              id: activeBlock.id,
-              eventName: activeBlock.eventName,
-              eventDistanceM: activeBlock.eventDistanceM,
-              eventDate: activeBlock.eventDate,
-              daysUntilEvent,
-              methodology: activeBlock.methodology,
-              status: activeBlock.status,
-              recoveryEndDate: activeBlock.recoveryEndDate,
+              id: latestMissed.id,
+              scheduledDate: latestMissed.scheduledDate,
+              title: latestMissed.title,
+              sessionType: latestMissed.sessionType,
+              targetDistanceM: latestMissed.targetDistanceM ?? null,
             }
           : null,
-        nextSession: nextSession ?? null,
         apparelSuggestions,
       };
     } else {
-      const weeklyDistanceM = weeklyActivities.reduce(
-        (s, a) => s + a.distanceM,
-        0,
+      const weeklyDistanceM = Math.round(
+        currentWeekActivities.reduce((s, a) => s + a.distanceM, 0),
       );
-      const weeklyDurationSec = weeklyActivities.reduce(
-        (s, a) => s + a.movingSec,
-        0,
+      const weeklyDurationSec = Math.round(
+        currentWeekActivities.reduce((s, a) => s + a.movingSec, 0),
       );
-      const weeklyLoad = weeklyActivities.reduce(
-        (s, a) => s + Number(a.rtss ?? a.hrtss ?? 0),
-        0,
+      const weeklyLoad = Math.round(
+        currentWeekActivities.reduce(
+          (s, a) => s + Number(a.rtss ?? a.hrtss ?? 0),
+          0,
+        ),
       );
+
+      const { weeklyTargetDistanceM, weeklyTargetSource } =
+        resolveWeeklyTargetDistanceM({
+          userWeeklyTargetDistanceM: settingsRow?.weeklyTargetDistanceM ?? null,
+          completedIsoWeekDistancesM,
+        });
+
+      const wibTodayUtc = new Date(`${todayWibDate}T00:00:00Z`).getUTCDay();
+      const remainingDaysInIsoWeek = wibTodayUtc === 0 ? 1 : 8 - wibTodayUtc;
+      const isWeekendWib = wibTodayUtc === 0 || wibTodayUtc === 6;
+
+      let hasHardRunInLast36h = false;
+      let hasHighIntensityInLast48h = false;
+      let hasLongRunThisIsoWeek = false;
+
+      for (const act of windowActivities) {
+        const ageHours = (now.getTime() - act.startedAt.getTime()) / 3_600_000;
+        const level = act.impactAnalysis?.level;
+        const isHardImpact = level === 'berat' || level === 'sangat_berat';
+        const classified = resolveRunTypeAndTitle({
+          matchStatus: act.matchStatus,
+          distanceM: act.distanceM,
+          movingSec: act.movingSec,
+          rtss: act.rtss !== null ? Number(act.rtss) : null,
+          zoneSeconds: act.zoneSeconds,
+          avgRunDistance30dM,
+        });
+
+        if (ageHours <= 36 && isHardImpact) {
+          hasHardRunInLast36h = true;
+        }
+        if (
+          ageHours <= 48 &&
+          (isHardImpact ||
+            classified.runTypeLabel === 'Threshold' ||
+            classified.runTypeLabel === 'Interval')
+        ) {
+          hasHighIntensityInLast48h = true;
+        }
+        const actWeekStart = getIsoWeekStartYmd(formatWibDate(act.startedAt));
+        if (
+          actWeekStart === currentIsoWeekStart &&
+          classified.runTypeLabel === 'Long Run'
+        ) {
+          hasLongRunThisIsoWeek = true;
+        }
+      }
+
+      const dailySuggestion = computeDailySuggestion({
+        recoveryHours,
+        readinessScore,
+        readinessStatus: readiness.status,
+        tsb: trainingLoad.tsb,
+        hasHardRunInLast36h,
+        hasHighIntensityInLast48h,
+        isWeekendWib,
+        hasLongRunThisIsoWeek,
+        weeklyDistanceM,
+        weeklyTargetDistanceM,
+        remainingDaysInIsoWeek,
+        boundaries: zoneBoundaries,
+      });
+
       modeTile = {
         mode: 'free',
-        weeklyDistanceM: Math.round(weeklyDistanceM),
-        weeklyDurationSec: Math.round(weeklyDurationSec),
-        weeklyLoad: Math.round(weeklyLoad),
-        weeklyRunCount: weeklyActivities.length,
+        weeklyDistanceM,
+        weeklyDurationSec,
+        weeklyLoad,
+        weeklyRunCount: currentWeekActivities.length,
+        weeklyTargetDistanceM,
+        weeklyTargetSource,
+        dailySuggestion,
       };
     }
 
-    // PB badges untuk 10 aktivitas terbaru
-    const recentIds = recentRows.map((r) => r.id);
+    // PB badges & runTypeLabel + title untuk 10 aktivitas terbaru
     const pbByActivity = new Map<string, string[]>();
-    if (recentIds.length > 0) {
-      const pbs = await db
-        .select({
-          activityId: personalBests.activityId,
-          distanceBucket: personalBests.distanceBucket,
-        })
-        .from(personalBests)
-        .where(
-          and(
-            eq(personalBests.userId, userId),
-            inArray(personalBests.activityId, recentIds),
-          ),
-        );
-      for (const pb of pbs) {
-        const list = pbByActivity.get(pb.activityId) ?? [];
-        list.push(pb.distanceBucket);
-        pbByActivity.set(pb.activityId, list);
-      }
+    for (const pb of pbRowsForRecent) {
+      const list = pbByActivity.get(pb.activityId) ?? [];
+      list.push(pb.distanceBucket);
+      pbByActivity.set(pb.activityId, list);
     }
 
-    const recentActivities = recentRows.map((r) => ({
-      id: r.id,
-      startedAt: r.startedAt,
-      distanceM: r.distanceM,
-      elapsedSec: r.elapsedSec,
-      movingSec: r.movingSec,
-      avgPaceSec: r.avgPaceSec,
-      avgHr: r.avgHr,
-      rtss: r.rtss !== null ? Number(r.rtss) : null,
-      isEstimated: r.isEstimated,
-      matchStatus: r.matchStatus,
-      impactAnalysis: r.impactAnalysis,
-      pbBadges: pbByActivity.get(r.id) ?? [],
-    }));
+    const recentActivities = recentRows.map((r) => {
+      const rtssVal = r.rtss !== null ? Number(r.rtss) : null;
+      const linkedSession = r.plannedSessionId
+        ? plannedById.get(r.plannedSessionId)
+        : undefined;
+      const lapPaces = (lapsByActivity.get(r.id) ?? []).map(
+        (l) => l.avgPaceSec,
+      );
+      const resolved = resolveRunTypeAndTitle({
+        matchStatus: r.matchStatus,
+        plannedSessionType: linkedSession?.sessionType ?? null,
+        plannedSessionTitle: linkedSession?.title ?? null,
+        storedTitle: r.storedTitle ?? null,
+        distanceM: r.distanceM,
+        movingSec: r.movingSec,
+        rtss: rtssVal,
+        zoneSeconds: r.zoneSeconds,
+        lapAvgPacesSec: lapPaces,
+        avgRunDistance30dM,
+      });
+
+      return {
+        id: r.id,
+        title: resolved.title,
+        runTypeLabel: resolved.runTypeLabel,
+        startedAt: r.startedAt,
+        distanceM: r.distanceM,
+        elapsedSec: r.elapsedSec,
+        movingSec: r.movingSec,
+        avgPaceSec: r.avgPaceSec,
+        avgHr: r.avgHr,
+        rtss: rtssVal,
+        isEstimated: r.isEstimated,
+        matchStatus: r.matchStatus,
+        impactAnalysis: r.impactAnalysis,
+        pbBadges: pbByActivity.get(r.id) ?? [],
+      };
+    });
+
+    const latestActivitySplits = recentRows[0]
+      ? (lapsByActivity.get(recentRows[0].id) ?? [])
+      : [];
 
     const integration = integrationRows[0];
 
@@ -348,6 +663,7 @@ export class WellnessService {
         sleepScore,
       },
       modeTile,
+      latestActivitySplits,
       recentActivities,
       syncStatus: {
         intervalsConnected:
@@ -355,7 +671,7 @@ export class WellnessService {
         lastSyncAt: integration?.lastSyncAt ?? null,
         latestJob: latestJobRows[0] ?? null,
       },
-      homeTilePrefs: settingsRows[0]?.homeTilePrefs ?? null,
+      homeTilePrefs: settingsRow?.homeTilePrefs ?? null,
     };
   }
 

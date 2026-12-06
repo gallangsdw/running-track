@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Versi** | 1.0 |
-| **Tanggal** | 28 November 2026 |
-| **Status** | Final Pra-Development |
-| **Dokumen Terkait** | [Running_Track_PRD.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_PRD.md), [Running_Track_UIUX_Document.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_UIUX_Document.md), [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html) |
+| **Versi** | 1.1 |
+| **Tanggal** | 5 Desember 2026 |
+| **Status** | Revisi Minor v1.1 — Penyelarasan Kontrak Hi-Fi Wave 1 (Additive / Non-Breaking) |
+| **Dokumen Terkait** | [Running_Track_PRD.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_PRD.md), [Running_Track_UIUX_Document.md](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running_Track_UIUX_Document.md), [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html), [Running Track – Wireframe (wave0 components).figcraft](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/Running%20Track%20%E2%80%93%20Wireframe%20%28wave0%20components%29.figcraft) (`Hi-Fi – Wave 1`) |
 
 ---
 
@@ -314,6 +314,35 @@ Menghitung **Impact Score** dari 3 sinyal utama: `Load` absolut sesi, rasio beba
 }
 ```
 
+### 4.4 Aturan Deterministik `runTypeLabel` & Fallback `title`
+- **Keputusan Desain:** `runTypeLabel` **dihitung dinamis secara rule-based** di backend (tidak disimpan sebagai kolom statis pada tabel `activities`) agar label tipe lari selalu sinkron apabila pengguna mengganti `Zone Model` atau nilai `Threshold Pace` dan tidak pernah menjadi data *stale*. Sementara itu, `activities.title` disimpan sebagai kolom opsional (`nullable`) dengan fallback deterministik.
+- **Hierarki Penentuan `runTypeLabel`:**
+  1. **Prioritas 1 (Tertaut Rencana):** Jika `matchStatus = 'linked'` ke `planned_sessions`, petakan `session_type` langsung:
+     - `race` → `"Race"`, `interval` → `"Interval"`, `threshold` → `"Threshold"`, `long` → `"Long Run"`, `easy` → `"Easy"`.
+  2. **Prioritas 2 (Unlinked / Extra):** Evaluasi berurutan dari `zone_seconds` ($T = z_1+z_2+z_3+z_4+z_5$), `distance_m`, `moving_sec`, `rtss`, dan variasi pace antar-lap pada `activity_laps`:
+     - **`Interval`:** $T > 0$ dan ($z_5 / T \ge 0.12$ **atau** ($z_5 \ge 180\text{ dtk}$ dan koefisien variasi pace antar-lap $\ge 0.12$ pada minimal $4$ lap)).
+     - **`Threshold`:** $T > 0$ dan ($(z_4 + z_5) / T \ge 0.25$ **atau** $z_4 \ge 720\text{ dtk}$ / 12 menit).
+     - **`Tempo`:** $T > 0$ dan $(z_3 + z_4) / T \ge 0.45$ dengan $z_3 / T \ge 0.30$ dan $(z_3 + z_4) \ge 900\text{ dtk}$ (15 menit).
+     - **`Long Run`:** `distance_m >= max(14000, 1.35 * avg_run_distance_30d)` **atau** `moving_sec >= 5400` ($\ge 90$ menit).
+     - **`Recovery`:** (`distance_m <= 6000` atau `moving_sec <= 2100`) dan $T > 0$ dan $(z_1 + z_2) / T \ge 0.85$ dan `rtss < 35`.
+     - **`Easy`:** Default untuk seluruh lari aerobik lainnya (termasuk saat `zone_seconds` belum tersedia atau $T = 0$).
+- **Hierarki Penentuan `title`:**
+  1. Gunakan `planned_sessions.title` bila `matchStatus = 'linked'` dan `activities.title` belum diubah manual oleh pengguna.
+  2. Gunakan `activities.title` bila terisi dan **bukan** judul generik bawaan platform (`Morning Run`, `Afternoon Run`, `Evening Run`, `Night Run`, `Outdoor Run`, `Running`, `Lari`).
+  3. **Fallback Otomatis:** Jika `runTypeLabel === 'Long Run'`, hasilkan `"Long run"`; selain itu hasilkan `"<runTypeLabel> <jarak 1 desimal> km"` (mis. `"Tempo 8.0 km"`, `"Threshold 10.2 km"`, `"Easy 6.0 km"`).
+
+### 4.5 Aturan Deterministik `dailySuggestion` & `weeklyTargetDistanceM` (Mode `Free`)
+- **Input:** `recoveryHours` (live decayed), `readiness` (`score`, `status`), `tsb`, riwayat intensitas 48 jam terakhir, `weeklyDistanceM`, `weeklyTargetDistanceM`, `hari_dalam_minggu` (WIB), status apakah sudah ada `Long Run` pada minggu ISO berjalan, dan batas pace zona dari `resolveZoneBoundaries` (`Z2` & `Z4`).
+- **Urutan Evaluasi Rule `dailySuggestion` (ambil aturan pertama yang cocok):**
+  1. **`rest`:** Jika `recoveryHours >= 24` **atau** `readiness.status === 'perlu_pulih'` (`score < 50`) **atau** `tsb < -20` → saran `"Istirahat atau jalan santai 20–30 mnt"` (`type: "rest"`, `reason` menyebutkan angka `recoveryHours` / `readiness` / `tsb` pemicu).
+  2. **`recovery`:** Jika `recoveryHours` berada di `12..23` jam **atau** aktivitas terakhir dalam 24–36 jam berlevel `berat` / `sangat_berat` → saran `"Recovery 4–5 km · Z1–Z2 · <paceZ1Z2>"` (`type: "recovery"`).
+  3. **`threshold`:** Jika `readiness.status === 'optimal'` (`score >= 75`) **dan** `recoveryHours < 8` **dan** tidak ada sesi intensitas tinggi (`Threshold`/`Interval`/level `berat`+) dalam 48 jam terakhir **dan** sisa target mingguan $\ge 6000\text{ m}$ → saran `"Tempo / Threshold 7–9 km · Z4 · <paceZ4>"` (`type: "threshold"`).
+  4. **`long`:** Jika hari berjalan adalah akhir pekan (Sabtu atau Minggu WIB) **dan** `recoveryHours < 12` **dan** `readiness.status !== 'perlu_pulih'` **dan** belum ada aktivitas `Long Run` pada minggu ISO berjalan → rentang jarak `25%–35%` dari `weeklyTargetDistanceM` (minimal `10–12 km`), saran `"Long run <min>–<max> km · Z2 · <paceZ2>"` (`type: "long"`).
+  5. **`easy` *(Default)*:** Hitung kebutuhan harian dari `max(0, weeklyTargetDistanceM - weeklyDistanceM) / remainingDaysInIsoWeek`, lalu bentuk rentang `[minKm, maxKm]` di-clamp ke `5–8 km` (atau `6–8 km` jika `weeklyTargetDistanceM >= 20000` dan sisa target $\ge 6000\text{ m}$), saran `"Easy <min>–<max> km · Z2 · <paceZ2Min>–<paceZ2Max>"` (mis. `"Easy 6–8 km · Z2 · 5:50–6:20"`, `type: "easy"`).
+- **Aturan `weeklyTargetDistanceM` (Mode `Free`):**
+  - Jika `user_training_settings.weekly_target_distance_m` terisi (`!= null`), gunakan nilai tersebut dengan `weeklyTargetSource = 'user'`.
+  - Jika `NULL`, hitung rata-rata jarak mingguan 4 minggu ISO penuh terakhir, bulatkan ke kelipatan `5000` m terdekat dengan batas bawah `15000` m (default `20000` m apabila riwayat tersedia `< 2` minggu), dengan `weeklyTargetSource = 'auto'`.
+
 ---
 
 ## 5. Spesifikasi Plan, Training Block & Auto-Shift Engine
@@ -351,6 +380,20 @@ Saat aktivitas `Run` baru tersimpan pada tanggal $D$:
   3. Kembalikan `revision_id` ke mobile agar banner **"Rencana digeser · Batalkan"** tampil seketika.
 - **Undo 1 Klik:** Memanggil `POST /api/v1/plan/revisions/:id/undo` memulihkan `planned_sessions` dari snapshot dalam satu transaksi database.
 
+### 5.4 Progres Block & Aturan Deterministik `estimatedFinishSec` (Mode `Training`)
+- **Perhitungan Progres Minggu & Block:**
+  - `blockStartDate`: `MIN(planned_sessions.scheduled_date)` pada block aktif (fallback `DATE(training_blocks.created_at)`).
+  - `totalWeeks`: $\max\left(1,\; \left\lceil \frac{\text{eventDate} - \text{blockStartDate}}{7\text{ hari}} \right\rceil\right)$.
+  - `currentWeek`: $\text{clamp}\left(\left\lfloor \frac{\text{todayWib} - \text{blockStartDate}}{7\text{ hari}} \right\rfloor + 1,\; 1,\; \text{totalWeeks}\right)$.
+  - `progressPct`: $\text{round}\left(\frac{\text{jumlah sesi non-rest status 'completed'}}{\text{total sesi non-rest pada block}} \times 100\right)$ dalam rentang `0..100` (fallback rasio hari berjalan jika block belum memiliki sesi non-rest).
+- **Aturan Deterministik `estimatedFinishSec` (Formula Riegel):**
+  Menggunakan persamaan Riegel $T_2 = T_1 \times \left(\frac{D_2}{D_1}\right)^{k}$ dengan $D_2 = \text{event\_distance\_m}$ dan eksponen standar $k = 1.06$ (khusus Marathon $D_2 \ge 42195\text{ m}$ dinaikkan ke $k = 1.07$ apabila rata-rata jarak mingguan 4 minggu terakhir $< 45000\text{ m}$):
+  1. **Prioritas 1 — PB/Performa Terkini:** Cari rekor pada `personal_bests` dengan `achieved_at` $\le 90$ hari terakhir (fallback $\le 180$ hari) yang jarak bucket-nya (`5k`, `10k`, `hm`) terdekat dengan `event_distance_m` sebagai $(D_1, T_1)$, lalu proyeksikan ke $D_2$.
+  2. **Prioritas 2 — `threshold_pace_sec` Pengguna:** Jika tidak ada PB yang memenuhi syarat, gunakan estimasi 10K dari threshold ($D_1 = 10000\text{ m}$, $T_1 = 10 \times 1.015 \times \text{threshold\_pace\_sec}$) lalu proyeksikan ke $D_2$.
+  3. **Prioritas 3 — Median `ngp_sec` 30 Hari Terakhir:** Jika `threshold_pace_sec` kosong, ambil median `ngp_sec` dari seluruh aktivitas jarak $\ge 5000\text{ m}$ dalam 30 hari terakhir sebagai $(D_1 = 5000\text{ m},\; T_1 = 5 \times 0.90 \times \text{median\_ngp\_sec})$ (faktor `0.90` mengonversi pace latihan ke perkiraan pace race 5K), lalu proyeksikan ke $D_2$.
+  4. **Fallback Kosong:** Jika tidak ada satu pun input di atas, kembalikan `estimatedFinishSec = null` (UI menyembunyikan teks estimasi finish).
+- **Pembulatan Tampilan:** Untuk jarak event $\ge 10000\text{ m}$, bulatkan ke kelipatan `60` detik terdekat (format UI `J:MM`, mis. `1:55`); untuk jarak $< 10000\text{ m}$, bulatkan ke kelipatan `5` detik terdekat.
+
 ---
 
 ## 6. Skema Database PostgreSQL & Object Storage
@@ -383,8 +426,8 @@ erDiagram
 |---|---|---|
 | `users` | `id (uuid PK)`, `email (unique)`, `password_hash (nullable)`, `google_sub (unique nullable)`, `name`, `created_at` | Mendukung login Email/Password maupun Google Sign-In. |
 | `user_integrations` | `id (uuid PK)`, `user_id (FK)`, `provider ('intervals_icu')`, `athlete_id`, `auth_mode ('api_key' / 'oauth2')`, `encrypted_credentials (text)`, `webhook_secret`, `last_sync_at`, `status` | `encrypted_credentials` dienkripsi `AES-256-GCM`. Unique `(user_id, provider)`. |
-| `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | Perubahan nilai zona memicu recalculation job. |
-| `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
+| `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `weekly_target_distance_m (int nullable)`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | Perubahan nilai zona memicu recalculation job. `weekly_target_distance_m` menyimpan target jarak mingguan Mode `Free` (opsional, fallback otomatis §4.5 bila `NULL`). |
+| `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `title (text nullable)`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `title` bersifat opsional (diisi nama dari provider/impor/edit user atau fallback rule-based §4.4). `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
 | `activity_laps` | `id (uuid PK)`, `activity_id (FK)`, `lap_index`, `distance_m`, `duration_sec`, `avg_pace_sec`, `avg_hr`, `elev_gain_m`, `avg_cadence` | Index `(activity_id, lap_index)`. |
 | `personal_bests` | `id (uuid PK)`, `user_id (FK)`, `distance_bucket ('1k'/'5k'/'10k'/'hm'/'fm')`, `activity_id (FK)`, `elapsed_sec`, `achieved_at` | Unique `(user_id, distance_bucket)`. |
 | `daily_wellness` | `id (uuid PK)`, `user_id (FK)`, `date (date)`, `sleep_score`, `sleep_sec`, `rhr`, `vo2max`, `hrv_rmssd`, `daily_load`, `ctl`, `atl`, `tsb`, `readiness_score`, `readiness_status`, `recovery_hours_eod` | Unique `(user_id, date)`. |
@@ -395,6 +438,10 @@ erDiagram
 | `gears` | `id (uuid PK)`, `user_id (FK)`, `type ('shoe'/'apparel')`, `name`, `brand`, `total_distance_m`, `max_distance_m`, `session_tags (text[])`, `is_default`, `is_retired` | `session_tags` bernilai `['easy','speed','long']` untuk saran pakaian. |
 | `activity_gears` | `activity_id (FK)`, `gear_id (FK)` | Composite PK `(activity_id, gear_id)`. |
 | `sync_jobs` | `id (uuid PK)`, `user_id (FK)`, `type ('initial_import'/'file_import'/'recalculate')`, `status ('queued'/'running'/'done'/'failed')`, `total_items`, `processed_items`, `error_message`, `updated_at` | Dipakai untuk progress bar non-blocking di UI saat onboarding & ganti zona. |
+
+> **Keputusan Desain Skema v1.1 (Additive / Non-Breaking):**
+> - Kolom `activities.title` (`text nullable`) dan `user_training_settings.weekly_target_distance_m` (`integer nullable`) bersifat **additive** sehingga migrasi DB (`ALTER TABLE ... ADD COLUMN ...`) tidak merusak baris maupun endpoint v1.0 yang sudah ada.
+> - Kolom `run_type` **tidak** disimpan di tabel `activities`; nilai `runTypeLabel` selalu dihitung dinamis secara rule-based (§4.4) di layer service saat menyajikan respons API agar tetap konsisten apabila pengguna mengubah `Zone Model` / `Threshold Pace` dan menghindari inkonsistensi data.
 
 ### 6.3 Format File Stream di Cloudflare R2
 - **Key:** `streams/{userId}/{activityId}.json.gz`
@@ -425,11 +472,28 @@ Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codeg
 | **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/refresh`, `POST /auth/logout` | Autentikasi Email/Password & Google Sign-In, rotasi Refresh Token. |
 | **Integrations & Sync** | `POST /integrations/intervals/connect`, `DELETE /integrations/intervals`, `GET /integrations/status`, `POST /sync/trigger`, `GET /sync/jobs/:id`, `POST /imports/activities` | Koneksi & verifikasi Intervals.icu, pemicu delta sync, polling progres impor awal, upload `.fit`/`.tcx`/`.gpx`/`.zip`. |
 | **Webhooks** | `POST /webhooks/intervals` | Penerima webhook real-time dari Intervals.icu (validasi secret header). |
-| **Beranda (Aggregated)** | `GET /home/summary` | **1-shot payload** untuk mobile: `app_mode`, 4 tile status (`recovery_hours`, `readiness`, `training_load`, `sleep_score`), tile lebar mode aktif, dan 10 aktivitas terbaru + status sync. |
-| **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan & gear) | Daftar terpaginasi, detail metrik + `impact_analysis` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
+| **Beranda (Aggregated)** | `GET /home/summary` | **1-shot payload** untuk mobile: `app_mode`, 4 tile status (`recovery_hours`, `readiness`, `training_load`, `sleep_score`), tile lebar mode aktif (termasuk `dailySuggestion` + `weeklyTargetDistanceM` pada Free, serta progres minggu/event + `estimatedFinishSec` + `pendingMissedSession` pada Training), `latestActivitySplits[]`, dan 10 aktivitas terbaru (`title`, `runTypeLabel`) + status sync. |
+| **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan, judul & gear) | Daftar terpaginasi (`title`, `runTypeLabel`), detail metrik + `impact_analysis` + `nextPlannedSession` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
 | **Plan & Blocks** | `GET /plan/current`, `POST /plan/blocks/preview`, `POST /plan/blocks`, `GET /plan/sessions/:id`, `PATCH /plan/sessions/:id`, `POST /plan/sessions/:id/resolve-missed`, `POST /plan/revisions/:id/undo`, `POST /plan/pause`, `POST /plan/pause/end`, `GET /plan/races` | Wizard Block preview & create, kalender & detail sesi, respon *"skip atau belum tercatat?"*, auto-shift & Undo, Mode Jeda, riwayat race. |
 | **Performance** | `GET /performance/overview?range=4w\|3m\|6m\|1y`, `GET /performance/pbs` | Data seri `CTL/ATL/TSB`, volume mingguan, distribusi intensitas zona, grafik `EF` (*Pace pada HR sama*), dan rekor PB. |
-| **Profile, Zones & Gear** | `GET /profile/settings`, `PATCH /profile/settings`, `GET /gears`, `POST /gears`, `PATCH /gears/:id`, `DELETE /gears/:id`, `GET /account/export`, `DELETE /account` | Pengaturan Zone Model & threshold (memicu recalculation job), CRUD sepatu & pakaian, ekspor data penuh & hapus akun. |
+| **Profile, Zones & Gear** | `GET /profile/settings`, `PATCH /profile/settings`, `GET /gears`, `POST /gears`, `PATCH /gears/:id`, `DELETE /gears/:id`, `GET /account/export`, `DELETE /account` | Pengaturan Zone Model, threshold & `weeklyTargetDistanceM` (memicu recalculation job), CRUD sepatu & pakaian, ekspor data penuh & hapus akun. |
+
+### 7.1 Kontrak Field Additive v1.1 (Selaras Hi-Fi Wave 1 — Non-Breaking)
+Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang sudah ada. Penambahan berikut bersifat **additive** dan aman untuk klien yang sudah berjalan:
+
+1. **`GET /api/v1/home/summary`:**
+   - `recentActivities[]`: menambahkan `title: string` (aturan fallback §4.4) dan `runTypeLabel: string` (`"Easy" | "Recovery" | "Tempo" | "Threshold" | "Interval" | "Long Run" | "Race"`).
+   - **Top-level:** menambahkan `latestActivitySplits: Array<{ lapIndex: number; distanceM: number; avgPaceSec: number | null; avgHr: number | null }>` (berisi split aktivitas terbaru untuk merender *mini bar chart* split di Kartu Lari Terbaru; `[]` bila aktivitas belum memiliki lap).
+   - `modeTile` saat `mode === 'free'`: menambahkan:
+     - `dailySuggestion`: `{ type: 'rest' | 'recovery' | 'easy' | 'threshold' | 'long', title: string, targetZone: string | null, distanceRangeKm: [number, number] | null, paceMinSec: number | null, paceMaxSec: number | null, reason: string }` (sesuai §4.5).
+     - `weeklyTargetDistanceM: number` dan `weeklyTargetSource: 'user' | 'auto'`.
+   - `modeTile` saat `mode === 'training' | 'recovery'`:
+     - Pada objek `block`: menambahkan `currentWeek: number`, `totalWeeks: number`, `progressPct: number`, `estimatedFinishSec: number | null` (sesuai §5.4), dan `weeklyTargetDistanceM: number | null` (akumulasi target jarak sesi pada minggu berjalan).
+     - Pada `modeTile`: menambahkan `pendingMissedSession: { id: string, scheduledDate: string, title: string, sessionType: string, targetDistanceM: number | null } | null` (sesi berstatus `needs_confirmation` terbaru agar Beranda Mode Training dapat merender prompt hari kosong secara langsung).
+2. **`GET /api/v1/activities`:**
+   - Setiap item pada `items[]` menambahkan `title: string` dan `runTypeLabel: string`.
+3. **`GET /api/v1/activities/:id`:**
+   - Top-level menambahkan `title: string`, `runTypeLabel: string`, dan `nextPlannedSession: { id: string, scheduledDate: string, title: string, sessionType: string, targetDistanceM: number | null, targetDurationSec: number | null } | null` (sesi terjadwal terdekat berikutnya pada Mode `Training` untuk baris `"Besok: ..."` di Kartu Dampak; `null` pada Mode `Free`/`Jeda`).
 
 ---
 
@@ -454,9 +518,10 @@ Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codeg
 | Pace / HR / Fatigue | `#5AA9FF` / `#FF6B6B` / `#A78BFA` | `#2563EB` / `#E5484D` / `#7C3AED` |
 | Zona `Z1` → `Z5` | `#7DD3FC`, `#5EEAD4`, `#FDE047`, `#FB923C`, `#F87171` | `#0EA5E9`, `#14B8A6`, `#CA8A04`, `#EA580C`, `#DC2626` |
 
-- **Implementasi Grafik Interaktif & Peta Tersinkron (`Detail Activity`):**
-  - Grafik `Pace + HR + Elevasi + Garis Target + Anotasi Drift` digambar langsung dengan **`CustomPainter`** (didukung `RepaintBoundary` agar hanya layer garis scrubber yang digambar ulang saat jari bergeser → 60–120fps tanpa drop frame).
-  - `GestureDetector` menghitung indeks titik $i \in [0..N]$ dari posisi X jari, lalu memperbarui satu `ValueNotifier<int?> activeIndex` yang langsung menggerakkan: 1) garis vertikal & tooltip pada grafik, dan 2) koordinat `(lat[i], lng[i])` pada **MapLibre GL** (`maplibre_gl`) tanpa me-rebuild seluruh halaman.
+- **Implementasi Urutan Layar & Grafik Interaktif Tersinkron (`Detail Activity` — Hi-Fi Wave 1):**
+  - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.
+  - Bagian grafik dipecah menjadi **3 panel `CustomPainter` terpisah secara vertikal**: 1) **Panel Pace** (garis `--pace` + rata-rata & garis target pace sesi), 2) **Panel Detak Jantung** (garis `--hr` + rata/maks & penanda `drift +X%`), dan 3) **Panel Elevasi** (area abu-abu + kenaikan total `naik +Xm`). Panel Pace dan Detak Jantung turut menggambar siluet/area profil elevasi tipis di latar belakang sebagai pembanding topografi, dengan masing-masing panel dibungkus `RepaintBoundary` agar hanya layer garis scrubber yang digambar ulang saat disentuh (60–120fps).
+  - Seluruh 3 panel berbagi **satu `ValueNotifier<int?> activeIndex`**: `GestureDetector` pada salah satu panel menghitung indeks titik $i \in [0..N]$ dari posisi horizontal jari lalu memperbarui `activeIndex`, yang langsung menggerakkan: 1) garis scrubber vertikal & tooltip nilai pada **ketiga panel secara bersamaan**, dan 2) koordinat marker `(lat[i], lng[i])` pada **MapLibre GL** (`maplibre_gl`) tanpa me-rebuild halaman.
   - Memicu `HapticFeedback.selectionClick()` ketika jari melewati batas kilometer/lap atau titik anotasi drift (menghormati *Reduce Motion* OS untuk transisi UI).
 
 ### 8.2 Web Companion (Fase 2 — Vue 3)

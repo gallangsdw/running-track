@@ -109,6 +109,7 @@ export const userTrainingSettings = pgTable('user_training_settings', {
   vdot: numeric('vdot', { precision: 5, scale: 2 }),
   targetRaceDistanceM: integer('target_race_distance_m'),
   targetRaceTimeSec: integer('target_race_time_sec'),
+  weeklyTargetDistanceM: integer('weekly_target_distance_m'),
   theme: text('theme').notNull().default('dark'), // 'dark' | 'light'
   homeTilePrefs: jsonb('home_tile_prefs').$type<HomeTilePrefs>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -124,6 +125,7 @@ export const activities = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     externalSource: text('external_source').notNull(), // 'intervals_icu' | 'file_import' | 'health_connect'
     externalId: text('external_id').notNull(),
+    title: text('title'),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     distanceM: doublePrecision('distance_m').notNull(),
     elapsedSec: integer('elapsed_sec').notNull(),

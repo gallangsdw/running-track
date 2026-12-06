@@ -83,7 +83,16 @@ describe('ProfileService', () => {
     // Changing only theme should NOT trigger recalculation job
     const themeOnly = await service.updateSettings('u1', { theme: 'light' });
     expect(themeOnly.settings.theme).toBe('light');
+    expect(themeOnly.settings.weeklyTargetDistanceM).toBeNull();
     expect(themeOnly.recalculationJobId).toBeNull();
+    expect(runRecalcMock).not.toHaveBeenCalled();
+
+    // Changing only weeklyTargetDistanceM should persist without triggering recalculation
+    const weeklyTargetOnly = await service.updateSettings('u1', {
+      weeklyTargetDistanceM: 30000,
+    });
+    expect(weeklyTargetOnly.settings.weeklyTargetDistanceM).toBe(30000);
+    expect(weeklyTargetOnly.recalculationJobId).toBeNull();
     expect(runRecalcMock).not.toHaveBeenCalled();
 
     // Changing thresholdPaceSec (float rounded to int) SHOULD trigger recalculation job

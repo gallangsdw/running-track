@@ -81,6 +81,7 @@ export class IngestionService {
       const nearby = await db
         .select({
           id: activities.id,
+          title: activities.title,
           startedAt: activities.startedAt,
           distanceM: activities.distanceM,
           avgHr: activities.avgHr,
@@ -121,6 +122,7 @@ export class IngestionService {
           await db
             .update(activities)
             .set({
+              title: fuzzyMatch.title ?? payload.title ?? null,
               avgPaceSec: metrics.avgPaceSec,
               gapSec: metrics.gapSec,
               ngpSec: metrics.ngpSec,
@@ -180,6 +182,7 @@ export class IngestionService {
             userId,
             externalSource: payload.source,
             externalId: payload.externalId,
+            title: payload.title ?? null,
             startedAt: payload.startedAt,
             distanceM: metrics.distanceM,
             elapsedSec: Math.max(1, Math.round(metrics.elapsedSec)),

@@ -1,13 +1,61 @@
 import 'package:material_ui/material_ui.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/app_tokens.dart';
+import 'domain/home_models.dart';
+import 'presentation/home_controller.dart';
+import 'presentation/widgets/activity_list_tile.dart';
+import 'presentation/widgets/latest_activity_card.dart';
+import 'presentation/widgets/mode_tile_card.dart';
+import 'presentation/widgets/status_tiles_grid.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(homeControllerProvider.notifier).refresh(triggerSync: false);
+    }
+  }
+
+  String _modeLabel(String mode) {
+    switch (mode) {
+      case 'training':
+        return 'Mode Training';
+      case 'recovery':
+        return 'Mode Recovery';
+      case 'jeda':
+        return 'Mode Jeda';
+      default:
+        return 'Mode Free';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final state = ref.watch(homeControllerProvider);
+    final summary = state.summary;
+    final appMode = summary?.appMode ?? 'free';
 
     return Scaffold(
       appBar: AppBar(
@@ -16,11 +64,23 @@ class HomeScreen extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          if (state.isRefreshing)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: t.accent,
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Chip(
               label: Text(
-                'Mode Free',
+                _modeLabel(appMode),
                 style: TextStyle(
                   color: t.text,
                   fontSize: 12,
@@ -33,103 +93,170 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          Text(
-            'Build by runner for runners · Dampak, bukan sekadar data.',
-            style: TextStyle(color: t.muted, fontSize: 13),
-          ),
-          const SizedBox(height: 16),
-          GridView.count(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.55,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _StatusTile(label: 'Recovery time', value: '-- jam', color: t.text),
-              _StatusTile(label: 'Readiness', value: 'Siap M1', color: t.accent),
-              _StatusTile(label: 'Training load', value: '-- / --', color: t.text),
-              _StatusTile(label: 'Sleep score', value: '--', color: t.text),
+      body: RefreshIndicator(
+        color: t.accent,
+        backgroundColor: t.surface,
+        onRefresh: () =>
+            ref.read(homeControllerProvider.notifier).refresh(triggerSync: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            if (state.isOffline) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: t.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: t.line),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 16, color: t.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Menampilkan data cache offline. Tarik ke bawah untuk menyinkronkan.',
+                        style: TextStyle(color: t.muted, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            if (state.errorMessage != null && summary == null) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Gagal memuat Beranda',
+                        style: TextStyle(
+                          color: t.hr,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        state.errorMessage!,
+                        style: TextStyle(color: t.muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: () => ref
+                            .read(homeControllerProvider.notifier)
+                            .refresh(triggerSync: false),
+                        child: const Text('Coba lagi'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            StatusTilesGrid(tiles: summary?.tiles),
+            const SizedBox(height: 14),
+            ModeTileCard(
+              modeTile: summary?.modeTile ?? const HomeModeTile(mode: 'free'),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'AKTIVITAS TERBARU',
+                  style: TextStyle(
+                    color: t.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                if (state.totalActivities > 0)
                   Text(
-                    'STATUS SETUP M0',
+                    '${state.activities.length} / ${state.totalActivities}',
                     style: TextStyle(
                       color: t.muted,
                       fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Hubungkan Intervals.icu di M1',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Shell Flutter 4 tab & token Dark-First sudah aktif. Aktivitas lari Huawei Watch Fit 4 akan muncul otomatis setelah sinkronisasi M1 terhubung.',
-                    style: TextStyle(color: t.muted, fontSize: 13, height: 1.4),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusTile extends StatelessWidget {
-  const _StatusTile({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: t.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
-              value,
-              style: AppTheme.tabularNums(
-                TextStyle(
-                  color: color,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+            const SizedBox(height: 10),
+            if (state.isInitialLoading && state.activities.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (state.activities.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Belum ada aktivitas lari',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Hubungkan Intervals.icu atau impor file .fit/.tcx/.gpx/.zip melalui tab Profil untuk mulai menganalisis dampak latihan Anda.',
+                        style: TextStyle(color: t.muted, fontSize: 13, height: 1.4),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: () => context.push('/onboarding/intervals'),
+                        child: const Text('Hubungkan Data Lari'),
+                      ),
+                    ],
+                  ),
                 ),
+              )
+            else ...[
+              LatestActivityCard(
+                activity: state.activities.first,
+                onTap: () =>
+                    context.push('/activities/${state.activities.first.id}'),
               ),
-            ),
+              if (state.activities.length > 1) ...[
+                const SizedBox(height: 12),
+                ...state.activities.skip(1).map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ActivityListTile(
+                          activity: item,
+                          onTap: () => context.push('/activities/${item.id}'),
+                        ),
+                      ),
+                    ),
+              ],
+              if (state.hasMore) ...[
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: state.isLoadingMore
+                      ? null
+                      : () => ref.read(homeControllerProvider.notifier).loadMore(),
+                  child: state.isLoadingMore
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Muat lebih banyak'),
+                ),
+              ],
+            ],
           ],
         ),
       ),

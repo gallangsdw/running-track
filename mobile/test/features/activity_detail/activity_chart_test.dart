@@ -3,19 +3,67 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:running_track/core/theme/app_theme.dart';
 import 'package:running_track/features/activity_detail/domain/activity_detail_models.dart';
+import 'package:running_track/features/activity_detail/presentation/activity_chart_landscape_screen.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/activity_chart.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/activity_route_map.dart';
+import 'package:running_track/features/activity_detail/presentation/widgets/chart_series.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/lap_table_card.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/why_impact_sheet.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
+
+ActivityStream _buildDenseStream({
+  required int totalSec,
+  required int stepSec,
+  bool includeHr = true,
+}) {
+  final n = (totalSec ~/ stepSec) + 1;
+  return ActivityStream(
+    sampleCount: n,
+    timeSec: List.generate(n, (i) => i * stepSec),
+    paceSec: List.generate(n, (i) => 300.0 + (i % 7) * 4),
+    hr: includeHr
+        ? List.generate(n, (i) => 142.0 + (i * 25 / n))
+        : const [],
+    altM: List.generate(n, (i) => 12.0 + (i % 10)),
+    lat: List.generate(n, (i) => -6.200 - i * 0.0001),
+    lng: List.generate(n, (i) => 106.840 + i * 0.0001),
+  );
+}
 
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+  group('ChartSeriesData adaptive bucketing', () {
+    test('lari < 15 menit menggunakan bucket 30 detik dan menjaga pemetaan index asli', () {
+      final stream = _buildDenseStream(totalSec: 600, stepSec: 5); // 121 titik
+      final series = ChartSeriesData.fromStream(stream, adaptiveBucket: true);
+
+      expect(series.bucketSeconds, 30);
+      expect(series.count, 21); // 0..20
+      expect(series.sourceIndices.length, 21);
+      expect(series.sourceIndices.first >= 0, isTrue);
+      expect(series.sourceIndices.last < 121, isTrue);
+
+      final mapped = series.bucketIndexForSource(series.sourceIndices[5]);
+      expect(mapped, 5);
+    });
+
+    test('lari >= 15 menit menggunakan bucket 60 detik dan mengurangi noise titik', () {
+      final stream = _buildDenseStream(totalSec: 1800, stepSec: 10); // 181 titik
+      final adaptive = ChartSeriesData.fromStream(stream, adaptiveBucket: true);
+      final raw = ChartSeriesData.fromStream(stream, adaptiveBucket: false);
+
+      expect(adaptive.bucketSeconds, 60);
+      expect(adaptive.count, 31);
+      expect(raw.bucketSeconds, isNull);
+      expect(raw.count, 181);
+    });
+  });
+
   testWidgets(
-    'ActivityInteractiveChart merender 3 panel terpisah (PACE, DETAK JANTUNG, ELEVASI) dan menggeser satu panel memperbarui activeIndex bersama',
+    'ActivityInteractiveChart merender 3 panel terpisah, tombol expand hanya pada Pace & HR, dan drag memperbarui activeIndex',
     (WidgetTester tester) async {
       final activeIndex = ValueNotifier<int?>(null);
       addTearDown(activeIndex.dispose);
@@ -68,6 +116,7 @@ void main() {
                   ActivityInteractiveChart(
                     stream: stream,
                     activeIndex: activeIndex,
+                    activityTitle: '6 Des · Easy Run',
                     avgPaceSec: 298,
                     avgHr: 154,
                     maxHr: 168,
@@ -94,22 +143,108 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ActivityInteractiveChart),
+          matching: find.byIcon(Icons.open_in_full_rounded),
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ActivityInteractiveChart),
           matching: find.byType(RepaintBoundary),
         ),
         findsNWidgets(6),
       );
 
-      final firstPanelGesture = find
+      final firstChartGesture = find
           .descendant(
             of: find.byType(ActivityInteractiveChart),
-            matching: find.byType(GestureDetector),
+            matching: find.byWidgetPredicate(
+              (w) => w is GestureDetector && w.onHorizontalDragUpdate != null,
+            ),
           )
           .first;
-      await tester.drag(firstPanelGesture, const Offset(160, 0));
+      await tester.drag(firstChartGesture, const Offset(160, 0));
       await tester.pumpAndSettle();
 
       expect(activeIndex.value, isNotNull);
       expect(activeIndex.value! >= 0 && activeIndex.value! < 10, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Tombol expand membuka ActivityChartLandscapeScreen dengan toggle Gabung/Pisah dan scrub detail',
+    (WidgetTester tester) async {
+      final activeIndex = ValueNotifier<int?>(null);
+      addTearDown(activeIndex.dispose);
+
+      final stream = _buildDenseStream(totalSec: 1800, stepSec: 15);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActivityInteractiveChart(
+                stream: stream,
+                activeIndex: activeIndex,
+                activityTitle: '6 Des · Tempo',
+                avgPaceSec: 310,
+                avgHr: 158,
+                maxHr: 174,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byIcon(Icons.open_in_full_rounded).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActivityChartLandscapeScreen), findsOneWidget);
+      expect(find.text('Gabung'), findsOneWidget);
+      expect(find.text('Pisah'), findsOneWidget);
+      expect(find.text('6 Des · Tempo'), findsOneWidget);
+
+      // Mode Gabung: 1 canvas interaktif (2 RepaintBoundary)
+      expect(
+        find.descendant(
+          of: find.byType(ActivityChartLandscapeScreen),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsNWidgets(2),
+      );
+
+      // Beralih ke mode Pisah: 2 panel Pace & HR terpisah (4 RepaintBoundary)
+      await tester.tap(find.text('Pisah'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(ActivityChartLandscapeScreen),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsNWidgets(4),
+      );
+
+      // Scrub pada grafik landscape memunculkan readout HUD
+      final landscapeCanvas = find
+          .descendant(
+            of: find.byType(ActivityChartLandscapeScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is GestureDetector && w.onHorizontalDragUpdate != null,
+            ),
+          )
+          .first;
+      await tester.drag(landscapeCanvas, const Offset(120, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('bpm'), findsAtLeastNWidgets(1));
+
+      // Tutup kembali ke halaman detail portrait
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActivityChartLandscapeScreen), findsNothing);
     },
   );
 

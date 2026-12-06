@@ -211,6 +211,9 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         ActivityInteractiveChart(
                           stream: _stream!,
                           activeIndex: _activeIndex,
+                          activityTitle: detail != null
+                              ? '${formatDateShort(detail.startedAt)} · ${detail.displayRunType}'
+                              : null,
                           avgPaceSec: detail?.avgPaceSec,
                           avgHr: detail?.avgHr,
                           maxHr: detail?.maxHr,

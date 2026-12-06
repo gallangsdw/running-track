@@ -59,7 +59,7 @@ export class ProfileService {
         .insert(userTrainingSettings)
         .values({
           userId,
-          zoneModel: 'threshold_pace',
+          zoneModel: 'hr_zones',
           theme: 'dark',
         })
         .onConflictDoNothing();

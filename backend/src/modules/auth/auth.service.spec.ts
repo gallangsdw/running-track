@@ -135,7 +135,7 @@ function createInMemoryAuthDb() {
           if (table === userTrainingSettings) {
             const row = {
               userId: vals.userId as string,
-              zoneModel: (vals.zoneModel as string) ?? 'threshold_pace',
+              zoneModel: (vals.zoneModel as string) ?? 'hr_zones',
               theme: (vals.theme as string) ?? 'dark',
             };
             settingRows.push(row);

@@ -91,7 +91,7 @@ export class AuthService {
 
       await tx.insert(userTrainingSettings).values({
         userId: user.id,
-        zoneModel: 'threshold_pace',
+        zoneModel: 'hr_zones',
         theme: 'dark',
       });
 
@@ -228,7 +228,7 @@ export class AuthService {
 
           await tx.insert(userTrainingSettings).values({
             userId: created.id,
-            zoneModel: 'threshold_pace',
+            zoneModel: 'hr_zones',
             theme: 'dark',
           });
 

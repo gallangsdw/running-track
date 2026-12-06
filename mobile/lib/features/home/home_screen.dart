@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/formatters.dart';
 import 'domain/home_models.dart';
 import 'presentation/home_controller.dart';
 import 'presentation/widgets/activity_list_tile.dart';
@@ -33,20 +35,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(homeControllerProvider.notifier).refresh(triggerSync: false);
-    }
-  }
-
-  String _modeLabel(String mode) {
-    switch (mode) {
-      case 'training':
-        return 'Mode Training';
-      case 'recovery':
-        return 'Mode Recovery';
-      case 'jeda':
-        return 'Mode Jeda';
-      default:
-        return 'Mode Free';
+      ref.read(homeControllerProvider.notifier).onAppResumed();
     }
   }
 
@@ -55,21 +44,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final t = context.tokens;
     final state = ref.watch(homeControllerProvider);
     final summary = state.summary;
-    final appMode = summary?.appMode ?? 'free';
+    final missedSession = summary?.modeTile.pendingMissedSession;
+
+    final olderActivities = state.activities.length > 1
+        ? state.activities.skip(1).toList()
+        : const <ActivitySummaryItem>[];
+    final weekGroups = _groupActivitiesByWeek(
+      allActivities: state.activities,
+      olderActivities: olderActivities,
+    );
+    final currentWeekStart = isoWeekStartLocal(DateTime.now());
+    final blockWeeklyTargetM = summary?.appMode == 'training'
+        ? summary?.modeTile.block?.weeklyTargetDistanceM
+        : null;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Running Track',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          'Beranda',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
         actions: [
           if (state.isRefreshing)
             Padding(
-              padding: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.only(right: 8),
               child: SizedBox(
-                width: 16,
-                height: 16,
+                width: 14,
+                height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: t.accent,
@@ -78,17 +79,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: Chip(
-              label: Text(
-                _modeLabel(appMode),
+            child: Center(
+              child: Text(
+                formatRelativeSyncTime(summary?.syncStatus.lastSyncAt),
                 style: TextStyle(
-                  color: t.text,
+                  color: t.muted,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              backgroundColor: t.surface2,
-              side: BorderSide(color: t.line),
             ),
           ),
         ],
@@ -100,7 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ref.read(homeControllerProvider.notifier).refresh(triggerSync: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
           children: [
             if (state.isOffline) ...[
               Container(
@@ -158,36 +157,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
             ],
             StatusTilesGrid(tiles: summary?.tiles),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             ModeTileCard(
               modeTile: summary?.modeTile ?? const HomeModeTile(mode: 'free'),
             ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'AKTIVITAS TERBARU',
-                  style: TextStyle(
-                    color: t.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                if (state.totalActivities > 0)
-                  Text(
-                    '${state.activities.length} / ${state.totalActivities}',
-                    style: TextStyle(
-                      color: t.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-              ],
+            if (missedSession != null) ...[
+              const SizedBox(height: 12),
+              _MissedSessionPromptCard(
+                session: missedSession,
+                busy: state.isResolvingMissed,
+                onSkip: () => ref
+                    .read(homeControllerProvider.notifier)
+                    .resolveMissedSession(missedSession.id, 'skip'),
+                onSync: () => ref
+                    .read(homeControllerProvider.notifier)
+                    .syncForMissedSession(),
+              ),
+            ],
+            const SizedBox(height: 18),
+            Text(
+              'LARI TERBARU',
+              style: TextStyle(
+                color: t.muted,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+              ),
             ),
             const SizedBox(height: 10),
             if (state.isInitialLoading && state.activities.isEmpty)
@@ -226,20 +224,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             else ...[
               LatestActivityCard(
                 activity: state.activities.first,
+                splits: summary?.latestActivitySplits ?? const [],
                 onTap: () =>
                     context.push('/activities/${state.activities.first.id}'),
               ),
-              if (state.activities.length > 1) ...[
-                const SizedBox(height: 12),
-                ...state.activities.skip(1).map(
-                      (item) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: ActivityListTile(
-                          activity: item,
-                          onTap: () => context.push('/activities/${item.id}'),
+              for (final group in weekGroups) ...[
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      formatWeekRange(group.weekStart),
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      (blockWeeklyTargetM != null &&
+                              group.weekStart == currentWeekStart)
+                          ? '${_fmtKm(group.totalDistanceM)} / ${_fmtKm(blockWeeklyTargetM)} km'
+                          : '${_fmtKm(group.totalDistanceM)} km',
+                      style: AppTheme.tabularNums(
+                        TextStyle(
+                          color: t.muted,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...group.items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ActivityListTile(
+                      activity: item,
+                      onTap: () => context.push('/activities/${item.id}'),
+                    ),
+                  ),
+                ),
               ],
               if (state.hasMore) ...[
                 const SizedBox(height: 6),
@@ -259,6 +284,134 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  String _fmtKm(int meters) {
+    final km = meters / 1000.0;
+    if ((km - km.roundToDouble()).abs() < 0.05) {
+      return km.round().toString();
+    }
+    return km.toStringAsFixed(1);
+  }
+
+  List<_WeekActivityGroup> _groupActivitiesByWeek({
+    required List<ActivitySummaryItem> allActivities,
+    required List<ActivitySummaryItem> olderActivities,
+  }) {
+    if (olderActivities.isEmpty) return const [];
+
+    final weekTotals = <DateTime, int>{};
+    for (final a in allActivities) {
+      final ws = isoWeekStartLocal(a.startedAt);
+      weekTotals[ws] = (weekTotals[ws] ?? 0) + a.distanceM;
+    }
+
+    final grouped = <DateTime, List<ActivitySummaryItem>>{};
+    final order = <DateTime>[];
+    for (final item in olderActivities) {
+      final ws = isoWeekStartLocal(item.startedAt);
+      if (!grouped.containsKey(ws)) {
+        grouped[ws] = [];
+        order.add(ws);
+      }
+      grouped[ws]!.add(item);
+    }
+
+    return order
+        .map(
+          (ws) => _WeekActivityGroup(
+            weekStart: ws,
+            totalDistanceM: weekTotals[ws] ?? 0,
+            items: grouped[ws]!,
+          ),
+        )
+        .toList();
+  }
+}
+
+class _WeekActivityGroup {
+  const _WeekActivityGroup({
+    required this.weekStart,
+    required this.totalDistanceM,
+    required this.items,
+  });
+
+  final DateTime weekStart;
+  final int totalDistanceM;
+  final List<ActivitySummaryItem> items;
+}
+
+class _MissedSessionPromptCard extends StatelessWidget {
+  const _MissedSessionPromptCard({
+    required this.session,
+    required this.busy,
+    required this.onSkip,
+    required this.onSync,
+  });
+
+  final PendingMissedSession session;
+  final bool busy;
+  final VoidCallback onSkip;
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final dateLabel = formatShortYmdDate(session.scheduledDate);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: t.fatigue.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$dateLabel: ${session.title} belum ada lari. Skip, atau belum tercatat?',
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : onSkip,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: t.surface2,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  child: const Text('Skip'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : onSync,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: t.surface2,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  child: busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Belum tercatat'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

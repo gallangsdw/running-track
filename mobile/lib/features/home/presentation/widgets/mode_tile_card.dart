@@ -33,69 +33,71 @@ class _FreeModeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final suggestion = modeTile.dailySuggestion;
+    final targetM = modeTile.weeklyTargetDistanceM ?? 20000;
+    final currentM = modeTile.weeklyDistanceM;
+    final progress = targetM > 0 ? (currentM / targetM).clamp(0.0, 1.0) : 0.0;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '7 HARI TERAKHIR · MODE FREE',
-                  style: TextStyle(
-                    color: t.muted,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => context.go('/plan'),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 28),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    'Buat Plan →',
-                    style: TextStyle(
-                      color: t.accent,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+            Text(
+              'SARAN HARI INI',
+              style: TextStyle(
+                color: t.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              suggestion?.title ?? 'Easy · Lari santai terukur',
+              style: AppTheme.tabularNums(
+                const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Minggu ini ${_fmtKmShort(currentM)} / ${_fmtKmShort(targetM)} km',
+              style: AppTheme.tabularNums(
+                TextStyle(color: t.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Volume',
-                    value: formatDistanceKm(modeTile.weeklyDistanceM),
-                  ),
-                ),
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Durasi',
-                    value: formatDuration(modeTile.weeklyDurationSec),
-                  ),
-                ),
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Beban · Sesi',
-                    value: '${modeTile.weeklyLoad} · ${modeTile.weeklyRunCount}x',
-                  ),
-                ),
-              ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 5,
+                backgroundColor: t.surface2,
+                color: t.accent,
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton(
+              onPressed: () => context.go('/plan'),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: t.surface2,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: const Text('Punya event? Buat program'),
             ),
           ],
         ),
       ),
     );
+  }
+
+  String _fmtKmShort(int meters) {
+    final km = meters / 1000.0;
+    if ((km - km.roundToDouble()).abs() < 0.05) {
+      return km.round().toString();
+    }
+    return km.toStringAsFixed(1);
   }
 }
 
@@ -110,122 +112,60 @@ class _TrainingModeCard extends StatelessWidget {
     final block = modeTile.block;
     final nextSession = modeTile.nextSession;
 
+    final eyebrowParts = <String>[
+      if (nextSession != null) _schedulePrefix(nextSession.scheduledDate),
+      if (block?.currentWeek != null && block?.totalWeeks != null)
+        'MINGGU ${block!.currentWeek}/${block.totalWeeks}',
+      if (nextSession != null) nextSession.phase.toUpperCase(),
+    ];
+    final eyebrow = eyebrowParts.isEmpty
+        ? (block?.eventName.toUpperCase() ?? 'PROGRAM LATIHAN')
+        : eyebrowParts.join(' · ');
+
+    final pct = (block?.progressPct ?? 0).clamp(0, 100).toDouble();
+    final finishText = block?.estimatedFinishSec != null
+        ? ' · Est. finish ${formatEstimatedFinish(block!.estimatedFinishSec)}'
+        : (block?.daysUntilEvent != null ? ' · H-${block!.daysUntilEvent}' : '');
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (block?.daysUntilEvent != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      'H-${block!.daysUntilEvent}',
-                      style: AppTheme.tabularNums(
-                        TextStyle(
-                          color: t.accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Text(
-                    block?.eventName ?? 'Blok Latihan Aktif',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (nextSession != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.surface2,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: t.line),
-                    ),
-                    child: Text(
-                      nextSession.phase.toUpperCase(),
-                      style: TextStyle(
-                        color: t.muted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-              ],
+            Text(
+              eyebrow,
+              style: TextStyle(
+                color: t.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+              ),
             ),
-            const SizedBox(height: 12),
-            if (nextSession != null) ...[
-              Text(
-                'Sesi Terdekat · ${nextSession.scheduledDate}',
-                style: TextStyle(
-                  color: t.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+            const SizedBox(height: 6),
+            Text(
+              nextSession?.title ?? block?.eventName ?? 'Sesi Latihan Berikutnya',
+              style: AppTheme.tabularNums(
+                const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          nextSession.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _buildSessionTargetText(nextSession),
-                          style: AppTheme.tabularNums(
-                            TextStyle(color: t.pace, fontSize: 13),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: () => context.go('/plan'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                    ),
-                    child: const Text('Lihat sesi'),
-                  ),
-                ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Event ${pct.round()}%$finishText',
+              style: AppTheme.tabularNums(
+                TextStyle(color: t.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
               ),
-            ] else ...[
-              Text(
-                'Tidak ada sesi terjadwal terdekat.',
-                style: TextStyle(color: t.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: pct / 100.0,
+                minHeight: 5,
+                backgroundColor: t.surface2,
+                color: t.accent,
               ),
-            ],
+            ),
             if (modeTile.apparelSuggestions.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -256,25 +196,26 @@ class _TrainingModeCard extends StatelessWidget {
                     .toList(),
               ),
             ],
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: () => context.go('/plan'),
+              child: const Text('Lihat sesi'),
+            ),
           ],
         ),
       ),
     );
   }
 
-  String _buildSessionTargetText(HomeNextSessionInfo s) {
-    final parts = <String>[];
-    if (s.targetDistanceM != null && s.targetDistanceM! > 0) {
-      parts.add(formatDistanceKm(s.targetDistanceM));
-    }
-    if (s.targetPaceMinSec != null && s.targetPaceMaxSec != null) {
-      parts.add(
-        '${formatPace(s.targetPaceMinSec, includeUnit: false)}–${formatPace(s.targetPaceMaxSec)}',
-      );
-    } else if (s.targetDurationSec != null && s.targetDurationSec! > 0) {
-      parts.add(formatDuration(s.targetDurationSec));
-    }
-    return parts.isEmpty ? s.sessionType.toUpperCase() : parts.join(' · ');
+  String _schedulePrefix(String ymd) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime.tryParse('${ymd}T00:00:00');
+    if (target == null) return ymd;
+    final diff = target.difference(today).inDays;
+    if (diff == 0) return 'HARI INI';
+    if (diff == 1) return 'BESOK';
+    return formatDateShort(target).toUpperCase();
   }
 }
 
@@ -381,38 +322,6 @@ class _PauseModeCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  const _MiniStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: t.muted,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: AppTheme.tabularNums(
-            const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
     );
   }
 }

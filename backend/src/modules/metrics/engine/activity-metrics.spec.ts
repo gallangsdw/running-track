@@ -70,4 +70,71 @@ describe('analyzeActivityMetrics', () => {
     expect(res.hrDriftPct).toBeNull();
     expect(res.zoneSeconds.z2).toBe(1800);
   });
+
+  it('uses Friel % LTHR HR zones with isEstimated = false when HR coverage >= 50%', () => {
+    const durationSec = 600;
+    const time = Array.from({ length: durationSec }, (_, i) => i);
+    const velocity = time.map(() => 3.3); // pace Z2 (~303 s/km)
+    // LTHR = 170: Z2 max 150, Z5 min 170
+    const heartrate = time.map((t) => (t < 300 ? 145 : 174));
+
+    const res = analyzeActivityMetrics(
+      {
+        externalId: 'run-hr-zones-ok',
+        source: 'intervals_icu',
+        startedAt: new Date('2026-12-01T06:00:00Z'),
+        elapsedSec: durationSec,
+        movingSec: durationSec,
+        distanceM: durationSec * 3.3,
+        sportType: 'Run',
+        hasHeartRate: true,
+        laps: [],
+        streams: { time, velocity, heartrate },
+      },
+      {
+        zoneModel: 'hr_zones',
+        thresholdPaceSec: 250,
+        lthr: 170,
+        hrMax: 190,
+      },
+    );
+
+    expect(res.isEstimated).toBe(false);
+    expect(res.zoneSeconds.z2).toBe(300);
+    expect(res.zoneSeconds.z5).toBe(300);
+  });
+
+  it('falls back to pace zones with isEstimated = true when HR coverage < 50% under hr_zones', () => {
+    const durationSec = 600;
+    const time = Array.from({ length: durationSec }, (_, i) => i);
+    // 3.3 m/s (< 3.48 m/s = Z2 untuk thresholdPaceSec 250)
+    const velocity = time.map(() => 3.3);
+    // Hanya 30% awal yang memiliki sampel HR
+    const heartrate = time.map((t) => (t < 180 ? 175 : null));
+
+    const res = analyzeActivityMetrics(
+      {
+        externalId: 'run-hr-zones-low-cov',
+        source: 'intervals_icu',
+        startedAt: new Date('2026-12-02T06:00:00Z'),
+        elapsedSec: durationSec,
+        movingSec: durationSec,
+        distanceM: durationSec * 3.3,
+        sportType: 'Run',
+        hasHeartRate: true,
+        laps: [],
+        streams: { time, velocity, heartrate },
+      },
+      {
+        zoneModel: 'hr_zones',
+        thresholdPaceSec: 250,
+        lthr: 170,
+        hrMax: 190,
+      },
+    );
+
+    expect(res.isEstimated).toBe(true);
+    expect(res.zoneSeconds.z2).toBe(durationSec);
+    expect(res.zoneSeconds.z5).toBe(0);
+  });
 });

@@ -47,7 +47,7 @@ export class UpdateProfileSettingsDto {
   @ApiPropertyOptional({
     type: String,
     enum: ['threshold_pace', 'daniels_vdot', 'event_based', 'hr_zones'],
-    example: 'threshold_pace',
+    example: 'hr_zones',
   })
   zoneModel?: 'threshold_pace' | 'daniels_vdot' | 'event_based' | 'hr_zones';
 

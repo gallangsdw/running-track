@@ -114,6 +114,22 @@ describe('zones', () => {
     expect(hrResult.usedPaceFallback).toBe(false);
     expect(hrResult.zoneSeconds.z2).toBe(50);
     expect(hrResult.zoneSeconds.z5).toBe(50);
+
+    // Coverage HR < 50% (40% valid HR samples) harus memicu pace fallback
+    const partialHrStream = normalizeStream({
+      time,
+      velocity,
+      heartrate: time.map((t) => (t < 40 ? 150 : null)),
+    });
+    const partialFallbackResult = computeZoneSeconds(partialHrStream, {
+      zoneModel: 'hr_zones',
+      thresholdPaceSec: 250,
+      lthr: 170,
+    });
+
+    expect(partialFallbackResult.usedPaceFallback).toBe(true);
+    expect(partialFallbackResult.zoneSeconds.z2).toBeGreaterThanOrEqual(45);
+    expect(partialFallbackResult.zoneSeconds.z4).toBeGreaterThanOrEqual(45);
   });
 
   it('supports daniels_vdot fallback from thresholdPaceSec and event_based fallback without target race', () => {

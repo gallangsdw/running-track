@@ -349,7 +349,7 @@ export class WellnessService {
     const metricsConfig = this.metricsService.loadUserMetricsConfig
       ? await this.metricsService.loadUserMetricsConfig(userId)
       : {
-          zoneModel: (settingsRow?.zoneModel as ZoneModel) ?? 'threshold_pace',
+          zoneModel: (settingsRow?.zoneModel as ZoneModel) ?? 'hr_zones',
           thresholdPaceSec: settingsRow?.thresholdPaceSec ?? null,
           lthr: settingsRow?.lthr ?? null,
           hrMax: settingsRow?.hrMax ?? null,

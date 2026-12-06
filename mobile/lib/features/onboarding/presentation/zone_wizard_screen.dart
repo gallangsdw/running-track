@@ -15,9 +15,9 @@ class ZoneWizardScreen extends ConsumerStatefulWidget {
 }
 
 class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
-  String _zoneModel = 'threshold_pace';
+  String _zoneModel = 'hr_zones';
   final _paceController = TextEditingController(text: '5:00');
-  final _lthrController = TextEditingController(text: '168');
+  final _lthrController = TextEditingController(text: '170');
   final _hrMaxController = TextEditingController(text: '190');
   final _vdotController = TextEditingController(text: '46');
   int _raceDistanceM = 10000;
@@ -26,10 +26,14 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
   String? _errorMessage;
 
   static const _models = [
-    ('threshold_pace', '% Threshold Pace', 'Disarankan · Berbasis pace ambang'),
+    (
+      'hr_zones',
+      'HR Zones (% LTHR)',
+      'Disarankan · Berbasis detak jantung ambang (Friel)',
+    ),
+    ('threshold_pace', '% Threshold Pace', 'Berbasis pace ambang (lanjutan)'),
     ('daniels_vdot', 'Daniels / VDOT', 'Zona otomatis dari skor VDOT'),
     ('event_based', 'Berbasis Event', 'Hitung zona dari target waktu race'),
-    ('hr_zones', 'HR Zones (LTHR)', 'Berbasis detak jantung ambang'),
   ];
 
   @override
@@ -66,7 +70,16 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
       }
 
       final lthr = int.tryParse(_lthrController.text.trim());
-      if (lthr != null && lthr >= 90 && lthr <= 220) {
+      if (_zoneModel == 'hr_zones') {
+        if (lthr == null || lthr < 90 || lthr > 220) {
+          setState(() {
+            _errorMessage = 'Masukkan nilai LTHR antara 90–220 bpm.';
+            _saving = false;
+          });
+          return;
+        }
+        payload['lthr'] = lthr;
+      } else if (lthr != null && lthr >= 90 && lthr <= 220) {
         payload['lthr'] = lthr;
       }
       final hrMax = int.tryParse(_hrMaxController.text.trim());
@@ -290,7 +303,7 @@ class _ZoneWizardScreenState extends ConsumerState<ZoneWizardScreen> {
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'LTHR (bpm)',
-                            hintText: '168',
+                            hintText: '170',
                           ),
                         ),
                       ),

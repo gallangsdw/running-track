@@ -96,7 +96,7 @@ class ProfileScreen extends ConsumerWidget {
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                'Zone Model, Threshold Pace, LTHR, & HR Max',
+                'Zone Model (default HR Zones / LTHR), Threshold Pace, & HR Max',
                 style: TextStyle(color: t.muted, fontSize: 13),
               ),
               trailing: Icon(Icons.chevron_right, color: t.muted),

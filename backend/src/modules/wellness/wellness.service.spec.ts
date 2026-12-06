@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DatabaseService } from '../../database/database.service';
 import {
   activities,
+  activityLaps,
   dailyWellness,
   pausePeriods,
   personalBests,
@@ -16,18 +17,28 @@ import { WellnessService } from './wellness.service';
 
 function createWellnessMockDb(seed: {
   activities?: Array<Record<string, unknown>>;
+  laps?: Array<Record<string, unknown>>;
   wellness?: Array<Record<string, unknown>>;
   pbs?: Array<Record<string, unknown>>;
   blocks?: Array<Record<string, unknown>>;
   planned?: Array<Record<string, unknown>>;
+  settings?: Array<Record<string, unknown>>;
 }) {
   const store = {
     activities: seed.activities ?? [],
+    laps: seed.laps ?? [],
     wellness: seed.wellness ?? [],
     pbs: seed.pbs ?? [],
     blocks: seed.blocks ?? [],
     planned: seed.planned ?? [],
-    settings: [{ userId: 'u1', homeTilePrefs: { visibleTiles: ['readiness'] } }],
+    settings: seed.settings ?? [
+      {
+        userId: 'u1',
+        zoneModel: 'threshold_pace',
+        thresholdPaceSec: 300,
+        homeTilePrefs: { visibleTiles: ['readiness'] },
+      },
+    ],
     integrations: [{ status: 'active', lastSyncAt: new Date() }],
     jobs: [{ id: 'job-1', status: 'done' }],
     pauses: [],
@@ -35,6 +46,7 @@ function createWellnessMockDb(seed: {
 
   function rowsFor(table: unknown): Array<Record<string, unknown>> {
     if (table === activities) return store.activities;
+    if (table === activityLaps) return store.laps;
     if (table === dailyWellness) return store.wellness;
     if (table === personalBests) return store.pbs;
     if (table === trainingBlocks) return store.blocks;
@@ -76,11 +88,13 @@ describe('WellnessService', () => {
       activities: [
         {
           id: 'act-1',
+          storedTitle: null,
           startedAt: twoHoursAgo,
           distanceM: 10000,
           elapsedSec: 3000,
           movingSec: 3000,
           avgPaceSec: 300,
+          ngpSec: 295,
           avgHr: 152,
           rtss: '70.00',
           hrtss: '68.00',
@@ -89,7 +103,12 @@ describe('WellnessService', () => {
           impactAnalysis: { level: 'sedang', verdict: 'extra' },
           isEstimated: false,
           matchStatus: 'unlinked',
+          plannedSessionId: null,
         },
+      ],
+      laps: [
+        { activityId: 'act-1', lapIndex: 1, distanceM: 1000, avgPaceSec: 302, avgHr: 145 },
+        { activityId: 'act-1', lapIndex: 2, distanceM: 1000, avgPaceSec: 298, avgHr: 154 },
       ],
       wellness: [
         {
@@ -104,7 +123,14 @@ describe('WellnessService', () => {
           readinessStatus: 'optimal',
         },
       ],
-      pbs: [{ activityId: 'act-1', distanceBucket: '10k', elapsedSec: 3000 }],
+      pbs: [
+        {
+          activityId: 'act-1',
+          distanceBucket: '10k',
+          elapsedSec: 3000,
+          achievedAt: twoHoursAgo,
+        },
+      ],
     });
 
     const freeService = new WellnessService(
@@ -117,10 +143,99 @@ describe('WellnessService', () => {
     expect(home.tiles.readiness.score).toBe(78);
     expect(home.tiles.sleepScore).toBe(85);
     expect(home.tiles.recoveryHours).toBeGreaterThan(20);
+    expect(home.latestActivitySplits).toHaveLength(2);
     expect(home.recentActivities).toHaveLength(1);
+    expect(home.recentActivities[0].runTypeLabel).toBe('Easy');
+    expect(home.recentActivities[0].title).toBe('Easy 10.0 km');
     expect(home.recentActivities[0].pbBadges).toEqual(['10k']);
     expect(home.modeTile.mode).toBe('free');
+    expect(home.modeTile.weeklyTargetDistanceM).toBe(20000);
+    expect(home.modeTile.weeklyTargetSource).toBe('auto');
+    expect(
+      (home.modeTile.dailySuggestion as { type: string }).type,
+    ).toBe('rest');
     expect(home.syncStatus.intervalsConnected).toBe(true);
+
+    // Training mode payload check
+    const todayWib = new Date(now.getTime() + 7 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const futureEvent = new Date(now.getTime() + 28 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const startBlock = new Date(now.getTime() - 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
+    const { db: trainDb } = createWellnessMockDb({
+      blocks: [
+        {
+          id: 'blk-1',
+          userId: 'u1',
+          eventName: 'Half Marathon',
+          eventDistanceM: 21097.5,
+          eventDate: futureEvent,
+          methodology: 'threshold',
+          status: 'active',
+          recoveryEndDate: null,
+          createdAt: now,
+        },
+      ],
+      planned: [
+        {
+          id: 'ps-done',
+          blockId: 'blk-1',
+          scheduledDate: startBlock,
+          sessionType: 'easy',
+          title: 'Easy 6 km',
+          targetDistanceM: 6000,
+          status: 'completed',
+        },
+        {
+          id: 'ps-missed',
+          blockId: 'blk-1',
+          scheduledDate: startBlock,
+          sessionType: 'threshold',
+          title: 'Threshold 8 km',
+          targetDistanceM: 8000,
+          status: 'needs_confirmation',
+        },
+        {
+          id: 'ps-next',
+          blockId: 'blk-1',
+          scheduledDate: todayWib,
+          sessionType: 'long',
+          title: 'Long Run 14 km',
+          targetDistanceM: 14000,
+          status: 'scheduled',
+        },
+      ],
+      pbs: [
+        {
+          activityId: 'act-1',
+          distanceBucket: '10k',
+          elapsedSec: 3000,
+          achievedAt: twoHoursAgo,
+        },
+      ],
+    });
+
+    const trainService = new WellnessService(
+      { db: trainDb } as unknown as DatabaseService,
+      { resolveAppMode: async () => 'training' } as unknown as MetricsService,
+    );
+
+    const trainHome = await trainService.getHomeSummary('u1');
+    expect(trainHome.appMode).toBe('training');
+    const block = trainHome.modeTile.block as Record<string, unknown>;
+    expect(block.totalWeeks).toBeGreaterThanOrEqual(4);
+    expect(block.currentWeek).toBeGreaterThanOrEqual(1);
+    expect(block.progressPct).toBe(33);
+    expect(block.estimatedFinishSec).toBeTypeOf('number');
+    expect(block.weeklyTargetDistanceM).toBe(14000);
+    expect(
+      (trainHome.modeTile.pendingMissedSession as { id: string }).id,
+    ).toBe('ps-missed');
   });
 
   it('computes performance overview (PMC, weekly volume, zones, aerobic EF) and canonical PBs', async () => {

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
   activities,
@@ -13,6 +13,7 @@ import {
   gears,
   personalBests,
   plannedSessions,
+  trainingBlocks,
 } from '../../database/schema';
 import {
   STREAM_STORAGE,
@@ -20,12 +21,17 @@ import {
 } from '../integrations/storage/stream-storage.interface';
 import {
   buildLttbStreamPreview,
+  resolveRunTypeAndTitle,
   resolveZoneBoundaries,
 } from '../metrics/engine';
 import { MetricsService } from '../metrics/metrics.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function formatWibDate(date: Date): string {
+  return new Date(date.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+}
 
 @Injectable()
 export class ActivitiesService {
@@ -41,6 +47,27 @@ export class ActivitiesService {
     }
   }
 
+  private async getAvgRunDistance30dM(userId: string): Promise<number | null> {
+    const db = this.databaseService.db;
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000);
+    const recent30d = await db
+      .select({ distanceM: activities.distanceM })
+      .from(activities)
+      .where(
+        and(
+          eq(activities.userId, userId),
+          gte(activities.startedAt, thirtyDaysAgo),
+        ),
+      );
+    const valid = recent30d
+      .map((r) => r.distanceM)
+      .filter((d) => typeof d === 'number' && Number.isFinite(d) && d > 0);
+    if (valid.length === 0) {
+      return null;
+    }
+    return valid.reduce((sum, d) => sum + d, 0) / valid.length;
+  }
+
   async listActivities(
     userId: string,
     pagination: { limit: number; offset: number },
@@ -54,6 +81,7 @@ export class ActivitiesService {
         id: activities.id,
         externalSource: activities.externalSource,
         externalId: activities.externalId,
+        storedTitle: activities.title,
         startedAt: activities.startedAt,
         distanceM: activities.distanceM,
         elapsedSec: activities.elapsedSec,
@@ -73,6 +101,7 @@ export class ActivitiesService {
         impactAnalysis: activities.impactAnalysis,
         isEstimated: activities.isEstimated,
         matchStatus: activities.matchStatus,
+        plannedSessionId: activities.plannedSessionId,
         streamR2Key: activities.streamR2Key,
         createdAt: activities.createdAt,
       })
@@ -83,37 +112,98 @@ export class ActivitiesService {
       .offset(offset);
 
     const activityIds = rows.map((r) => r.id);
-    const pbByActivityId = new Map<string, string[]>();
-    if (activityIds.length > 0) {
-      const pbRows = await db
-        .select({
-          activityId: personalBests.activityId,
-          distanceBucket: personalBests.distanceBucket,
-        })
-        .from(personalBests)
-        .where(
-          and(
-            eq(personalBests.userId, userId),
-            inArray(personalBests.activityId, activityIds),
-          ),
-        );
+    const plannedSessionIds = Array.from(
+      new Set(
+        rows
+          .map((r) => r.plannedSessionId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
 
-      for (const pb of pbRows) {
-        const list = pbByActivityId.get(pb.activityId) ?? [];
-        list.push(pb.distanceBucket);
-        pbByActivityId.set(pb.activityId, list);
-      }
+    const [pbRows, lapRows, plannedRows, avgRunDistance30dM] = await Promise.all([
+      activityIds.length > 0
+        ? db
+            .select({
+              activityId: personalBests.activityId,
+              distanceBucket: personalBests.distanceBucket,
+            })
+            .from(personalBests)
+            .where(
+              and(
+                eq(personalBests.userId, userId),
+                inArray(personalBests.activityId, activityIds),
+              ),
+            )
+        : Promise.resolve([]),
+      activityIds.length > 0
+        ? db
+            .select({
+              activityId: activityLaps.activityId,
+              avgPaceSec: activityLaps.avgPaceSec,
+            })
+            .from(activityLaps)
+            .where(inArray(activityLaps.activityId, activityIds))
+            .orderBy(asc(activityLaps.lapIndex))
+        : Promise.resolve([]),
+      plannedSessionIds.length > 0
+        ? db
+            .select({
+              id: plannedSessions.id,
+              sessionType: plannedSessions.sessionType,
+              title: plannedSessions.title,
+            })
+            .from(plannedSessions)
+            .where(inArray(plannedSessions.id, plannedSessionIds))
+        : Promise.resolve([]),
+      this.getAvgRunDistance30dM(userId),
+    ]);
+
+    const pbByActivityId = new Map<string, string[]>();
+    for (const pb of pbRows) {
+      const list = pbByActivityId.get(pb.activityId) ?? [];
+      list.push(pb.distanceBucket);
+      pbByActivityId.set(pb.activityId, list);
     }
 
-    const items = rows.map((row) => ({
-      ...row,
-      rtss: row.rtss !== null ? Number(row.rtss) : null,
-      hrtss: row.hrtss !== null ? Number(row.hrtss) : null,
-      hrDriftPct: row.hrDriftPct !== null ? Number(row.hrDriftPct) : null,
-      efficiencyFactor:
-        row.efficiencyFactor !== null ? Number(row.efficiencyFactor) : null,
-      pbBadges: pbByActivityId.get(row.id) ?? [],
-    }));
+    const lapPacesByActivityId = new Map<string, Array<number | null>>();
+    for (const lap of lapRows) {
+      const list = lapPacesByActivityId.get(lap.activityId) ?? [];
+      list.push(lap.avgPaceSec);
+      lapPacesByActivityId.set(lap.activityId, list);
+    }
+
+    const plannedById = new Map(plannedRows.map((p) => [p.id, p]));
+
+    const items = rows.map((row) => {
+      const rtssVal = row.rtss !== null ? Number(row.rtss) : null;
+      const linkedSession = row.plannedSessionId
+        ? plannedById.get(row.plannedSessionId)
+        : undefined;
+      const resolved = resolveRunTypeAndTitle({
+        matchStatus: row.matchStatus,
+        plannedSessionType: linkedSession?.sessionType ?? null,
+        plannedSessionTitle: linkedSession?.title ?? null,
+        storedTitle: row.storedTitle ?? null,
+        distanceM: row.distanceM,
+        movingSec: row.movingSec,
+        rtss: rtssVal,
+        zoneSeconds: row.zoneSeconds,
+        lapAvgPacesSec: lapPacesByActivityId.get(row.id) ?? [],
+        avgRunDistance30dM,
+      });
+      const { storedTitle: _storedTitle, plannedSessionId: _pid, ...rest } = row;
+      return {
+        ...rest,
+        title: resolved.title,
+        runTypeLabel: resolved.runTypeLabel,
+        rtss: rtssVal,
+        hrtss: row.hrtss !== null ? Number(row.hrtss) : null,
+        hrDriftPct: row.hrDriftPct !== null ? Number(row.hrDriftPct) : null,
+        efficiencyFactor:
+          row.efficiencyFactor !== null ? Number(row.efficiencyFactor) : null,
+        pbBadges: pbByActivityId.get(row.id) ?? [],
+      };
+    });
 
     const [countRow] = await db
       .select({ total: sql<number>`count(*)::int` })
@@ -142,45 +232,50 @@ export class ActivitiesService {
       throw new NotFoundException('Aktivitas tidak ditemukan.');
     }
 
-    const [laps, pbRows, gearRows, config, plannedRow] = await Promise.all([
-      db
-        .select()
-        .from(activityLaps)
-        .where(eq(activityLaps.activityId, activityId))
-        .orderBy(asc(activityLaps.lapIndex)),
-      db
-        .select({
-          distanceBucket: personalBests.distanceBucket,
-          elapsedSec: personalBests.elapsedSec,
-        })
-        .from(personalBests)
-        .where(
-          and(
-            eq(personalBests.userId, userId),
-            eq(personalBests.activityId, activityId),
+    const [laps, pbRows, gearRows, config, plannedRow, avgRunDistance30dM, appMode] =
+      await Promise.all([
+        db
+          .select()
+          .from(activityLaps)
+          .where(eq(activityLaps.activityId, activityId))
+          .orderBy(asc(activityLaps.lapIndex)),
+        db
+          .select({
+            distanceBucket: personalBests.distanceBucket,
+            elapsedSec: personalBests.elapsedSec,
+          })
+          .from(personalBests)
+          .where(
+            and(
+              eq(personalBests.userId, userId),
+              eq(personalBests.activityId, activityId),
+            ),
           ),
-        ),
-      db
-        .select({
-          id: gears.id,
-          type: gears.type,
-          name: gears.name,
-          brand: gears.brand,
-          totalDistanceM: gears.totalDistanceM,
-          maxDistanceM: gears.maxDistanceM,
-        })
-        .from(activityGears)
-        .innerJoin(gears, eq(activityGears.gearId, gears.id))
-        .where(eq(activityGears.activityId, activityId)),
-      this.metricsService.loadUserMetricsConfig(userId),
-      activity.plannedSessionId
-        ? db
-            .select()
-            .from(plannedSessions)
-            .where(eq(plannedSessions.id, activity.plannedSessionId))
-            .limit(1)
-        : Promise.resolve([]),
-    ]);
+        db
+          .select({
+            id: gears.id,
+            type: gears.type,
+            name: gears.name,
+            brand: gears.brand,
+            totalDistanceM: gears.totalDistanceM,
+            maxDistanceM: gears.maxDistanceM,
+          })
+          .from(activityGears)
+          .innerJoin(gears, eq(activityGears.gearId, gears.id))
+          .where(eq(activityGears.activityId, activityId)),
+        this.metricsService.loadUserMetricsConfig(userId),
+        activity.plannedSessionId
+          ? db
+              .select()
+              .from(plannedSessions)
+              .where(eq(plannedSessions.id, activity.plannedSessionId))
+              .limit(1)
+          : Promise.resolve([]),
+        this.getAvgRunDistance30dM(userId),
+        this.metricsService.resolveAppMode
+          ? this.metricsService.resolveAppMode(userId)
+          : Promise.resolve('free' as const),
+      ]);
 
     const boundaries = resolveZoneBoundaries(config);
     const ngpMps =
@@ -190,10 +285,84 @@ export class ActivitiesService {
         ? Math.round((ngpMps / boundaries.thresholdVelocityMps) * 100) / 100
         : null;
 
+    const rtssVal = activity.rtss !== null ? Number(activity.rtss) : null;
+    const resolved = resolveRunTypeAndTitle({
+      matchStatus: activity.matchStatus,
+      plannedSessionType: plannedRow[0]?.sessionType ?? null,
+      plannedSessionTitle: plannedRow[0]?.title ?? null,
+      storedTitle: activity.title ?? null,
+      distanceM: activity.distanceM,
+      movingSec: activity.movingSec,
+      rtss: rtssVal,
+      zoneSeconds: activity.zoneSeconds,
+      lapAvgPacesSec: laps.map((l) => l.avgPaceSec),
+      avgRunDistance30dM,
+    });
+
+    let nextPlannedSession: {
+      id: string;
+      scheduledDate: string;
+      title: string;
+      sessionType: string;
+      targetDistanceM: number | null;
+      targetDurationSec: number | null;
+    } | null = null;
+
+    if (appMode === 'training') {
+      const [activeBlock] = await db
+        .select({ id: trainingBlocks.id })
+        .from(trainingBlocks)
+        .where(
+          and(
+            eq(trainingBlocks.userId, userId),
+            eq(trainingBlocks.status, 'active'),
+          ),
+        )
+        .limit(1);
+
+      if (activeBlock) {
+        const todayWibDate = formatWibDate(new Date());
+        const activityWibDate = formatWibDate(activity.startedAt);
+        const dateFilter =
+          activityWibDate >= todayWibDate
+            ? gt(plannedSessions.scheduledDate, activityWibDate)
+            : gte(plannedSessions.scheduledDate, todayWibDate);
+
+        const upcoming = await db
+          .select({
+            id: plannedSessions.id,
+            scheduledDate: plannedSessions.scheduledDate,
+            title: plannedSessions.title,
+            sessionType: plannedSessions.sessionType,
+            targetDistanceM: plannedSessions.targetDistanceM,
+            targetDurationSec: plannedSessions.targetDurationSec,
+          })
+          .from(plannedSessions)
+          .where(
+            and(
+              eq(plannedSessions.blockId, activeBlock.id),
+              eq(plannedSessions.status, 'scheduled'),
+              dateFilter,
+            ),
+          )
+          .orderBy(asc(plannedSessions.scheduledDate))
+          .limit(2);
+
+        const picked = upcoming.find(
+          (s) => s.id !== activity.plannedSessionId,
+        );
+        if (picked) {
+          nextPlannedSession = picked;
+        }
+      }
+    }
+
     return {
       id: activity.id,
       externalSource: activity.externalSource,
       externalId: activity.externalId,
+      title: resolved.title,
+      runTypeLabel: resolved.runTypeLabel,
       startedAt: activity.startedAt,
       distanceM: activity.distanceM,
       elapsedSec: activity.elapsedSec,
@@ -206,7 +375,7 @@ export class ActivitiesService {
       maxHr: activity.maxHr,
       elevGainM: activity.elevGainM,
       avgCadence: activity.avgCadence,
-      rtss: activity.rtss !== null ? Number(activity.rtss) : null,
+      rtss: rtssVal,
       hrtss: activity.hrtss !== null ? Number(activity.hrtss) : null,
       hrDriftPct:
         activity.hrDriftPct !== null ? Number(activity.hrDriftPct) : null,
@@ -219,6 +388,7 @@ export class ActivitiesService {
       isEstimated: activity.isEstimated,
       matchStatus: activity.matchStatus,
       plannedSession: plannedRow[0] ?? null,
+      nextPlannedSession,
       notes: activity.notes,
       pbBadges: pbRows.map((p) => p.distanceBucket),
       laps,
@@ -298,7 +468,7 @@ export class ActivitiesService {
   async updateActivity(
     userId: string,
     activityId: string,
-    input: { notes?: string | null; gearIds?: string[] },
+    input: { title?: string | null; notes?: string | null; gearIds?: string[] },
   ) {
     this.assertUuid(activityId);
     const db = this.databaseService.db;
@@ -315,6 +485,18 @@ export class ActivitiesService {
 
     if (!activity) {
       throw new NotFoundException('Aktivitas tidak ditemukan.');
+    }
+
+    const activityPatch: {
+      title?: string | null;
+      notes?: string | null;
+      updatedAt: Date;
+    } = { updatedAt: new Date() };
+    if (input.title !== undefined) {
+      activityPatch.title = input.title;
+    }
+    if (input.notes !== undefined) {
+      activityPatch.notes = input.notes;
     }
 
     if (input.gearIds !== undefined) {
@@ -377,22 +559,15 @@ export class ActivitiesService {
             .where(inArray(gears.id, removedGearIds));
         }
 
-        if (input.notes !== undefined) {
-          await tx
-            .update(activities)
-            .set({ notes: input.notes, updatedAt: new Date() })
-            .where(eq(activities.id, activityId));
-        } else {
-          await tx
-            .update(activities)
-            .set({ updatedAt: new Date() })
-            .where(eq(activities.id, activityId));
-        }
+        await tx
+          .update(activities)
+          .set(activityPatch)
+          .where(eq(activities.id, activityId));
       });
-    } else if (input.notes !== undefined) {
+    } else if (input.title !== undefined || input.notes !== undefined) {
       await db
         .update(activities)
-        .set({ notes: input.notes, updatedAt: new Date() })
+        .set(activityPatch)
         .where(eq(activities.id, activityId));
     }
 

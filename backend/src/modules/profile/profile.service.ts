@@ -30,6 +30,7 @@ export interface UpdateProfileSettingsInput {
   vdot?: number | null;
   targetRaceDistanceM?: number | null;
   targetRaceTimeSec?: number | null;
+  weeklyTargetDistanceM?: number | null;
   theme?: 'dark' | 'light';
   homeTilePrefs?: HomeTilePrefs | null;
 }
@@ -103,6 +104,10 @@ export class ProfileService {
       input.targetRaceTimeSec !== undefined
         ? this.toIntOrNull(input.targetRaceTimeSec)
         : prev.targetRaceTimeSec;
+    const nextWeeklyTargetDistanceM =
+      input.weeklyTargetDistanceM !== undefined
+        ? this.toIntOrNull(input.weeklyTargetDistanceM)
+        : prev.weeklyTargetDistanceM;
     const nextTheme = input.theme ?? prev.theme;
     const nextHomeTilePrefs =
       input.homeTilePrefs !== undefined
@@ -131,6 +136,7 @@ export class ProfileService {
             : null,
         targetRaceDistanceM: nextTargetRaceDistanceM,
         targetRaceTimeSec: nextTargetRaceTimeSec,
+        weeklyTargetDistanceM: nextWeeklyTargetDistanceM,
         theme: nextTheme,
         homeTilePrefs: nextHomeTilePrefs ?? null,
         updatedAt: new Date(),
@@ -262,6 +268,7 @@ export class ProfileService {
         row.vdot !== null && row.vdot !== undefined ? Number(row.vdot) : null,
       targetRaceDistanceM: row.targetRaceDistanceM,
       targetRaceTimeSec: row.targetRaceTimeSec,
+      weeklyTargetDistanceM: row.weeklyTargetDistanceM ?? null,
       theme: row.theme as 'dark' | 'light',
       homeTilePrefs: row.homeTilePrefs,
       updatedAt: row.updatedAt,

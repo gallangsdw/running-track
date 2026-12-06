@@ -100,7 +100,7 @@ export class ActivitiesController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Perbarui catatan dan gear yang dipakai pada aktivitas' })
+  @ApiOperation({ summary: 'Perbarui judul, catatan, dan gear yang dipakai pada aktivitas' })
   @ApiParam({ name: 'id', type: String, description: 'UUID aktivitas' })
   @ApiBody({ type: UpdateActivityDto })
   @ApiOkResponse({ description: 'Aktivitas berhasil diperbarui' })

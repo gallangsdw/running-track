@@ -11,6 +11,7 @@ class HomeState {
     this.isInitialLoading = true,
     this.isRefreshing = false,
     this.isLoadingMore = false,
+    this.isResolvingMissed = false,
     this.isOffline = false,
     this.errorMessage,
   });
@@ -21,6 +22,7 @@ class HomeState {
   final bool isInitialLoading;
   final bool isRefreshing;
   final bool isLoadingMore;
+  final bool isResolvingMissed;
   final bool isOffline;
   final String? errorMessage;
 
@@ -33,6 +35,7 @@ class HomeState {
     bool? isInitialLoading,
     bool? isRefreshing,
     bool? isLoadingMore,
+    bool? isResolvingMissed,
     bool? isOffline,
     String? errorMessage,
     bool clearError = false,
@@ -44,6 +47,7 @@ class HomeState {
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      isResolvingMissed: isResolvingMissed ?? this.isResolvingMissed,
       isOffline: isOffline ?? this.isOffline,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -62,9 +66,18 @@ class HomeController extends StateNotifier<HomeState> {
 
   final HomeRepository repository;
   static const int _pageSize = 20;
+  static const Duration _autoSyncCooldown = Duration(minutes: 5);
+  DateTime? _lastAutoSyncAt;
+
+  bool _canAutoSyncNow() {
+    final connected = state.summary?.syncStatus.intervalsConnected ?? false;
+    if (!connected) return false;
+    final last = _lastAutoSyncAt;
+    if (last == null) return true;
+    return DateTime.now().difference(last) >= _autoSyncCooldown;
+  }
 
   Future<void> loadInitial() async {
-    // 1. Baca cache Drift terlebih dahulu untuk render instan < 300 ms.
     final cachedSummary = await repository.loadCachedSummary();
     final cachedActivities = await repository.loadCachedActivities(limit: 30);
 
@@ -82,8 +95,11 @@ class HomeController extends StateNotifier<HomeState> {
       );
     }
 
-    // 2. Sinkronkan dari backend secara senyap.
-    await refresh(triggerSync: false);
+    await refresh(triggerSync: _canAutoSyncNow());
+  }
+
+  Future<void> onAppResumed() async {
+    await refresh(triggerSync: _canAutoSyncNow());
   }
 
   Future<void> refresh({bool triggerSync = true}) async {
@@ -92,6 +108,7 @@ class HomeController extends StateNotifier<HomeState> {
 
     try {
       if (triggerSync && (state.summary?.syncStatus.intervalsConnected ?? false)) {
+        _lastAutoSyncAt = DateTime.now();
         try {
           await repository.triggerDeltaSync();
         } catch (_) {
@@ -126,6 +143,32 @@ class HomeController extends StateNotifier<HomeState> {
         isOffline: hasCached,
         errorMessage: hasCached ? null : extractApiErrorMessage(error),
       );
+    }
+  }
+
+  Future<void> resolveMissedSession(String sessionId, String action) async {
+    if (state.isResolvingMissed) return;
+    state = state.copyWith(isResolvingMissed: true);
+    try {
+      await repository.resolveMissedSession(sessionId, action: action);
+      await refresh(triggerSync: false);
+    } finally {
+      if (mounted) {
+        state = state.copyWith(isResolvingMissed: false);
+      }
+    }
+  }
+
+  Future<void> syncForMissedSession() async {
+    if (state.isResolvingMissed) return;
+    state = state.copyWith(isResolvingMissed: true);
+    try {
+      _lastAutoSyncAt = DateTime.now();
+      await refresh(triggerSync: true);
+    } finally {
+      if (mounted) {
+        state = state.copyWith(isResolvingMissed: false);
+      }
     }
   }
 

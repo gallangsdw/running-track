@@ -1,3 +1,5 @@
+import '../../../core/utils/formatters.dart';
+
 class ImpactFactor {
   const ImpactFactor({
     required this.metric,
@@ -115,9 +117,41 @@ class ImpactAnalysis {
       };
 }
 
+class LatestActivitySplit {
+  const LatestActivitySplit({
+    required this.lapIndex,
+    required this.distanceM,
+    this.avgPaceSec,
+    this.avgHr,
+  });
+
+  final int lapIndex;
+  final int distanceM;
+  final double? avgPaceSec;
+  final int? avgHr;
+
+  factory LatestActivitySplit.fromJson(Map<String, dynamic> json) {
+    return LatestActivitySplit(
+      lapIndex: (json['lapIndex'] as num?)?.round() ?? 1,
+      distanceM: (json['distanceM'] as num?)?.round() ?? 0,
+      avgPaceSec: (json['avgPaceSec'] as num?)?.toDouble(),
+      avgHr: (json['avgHr'] as num?)?.round(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'lapIndex': lapIndex,
+        'distanceM': distanceM,
+        if (avgPaceSec != null) 'avgPaceSec': avgPaceSec,
+        if (avgHr != null) 'avgHr': avgHr,
+      };
+}
+
 class ActivitySummaryItem {
   const ActivitySummaryItem({
     required this.id,
+    this.title,
+    this.runTypeLabel,
     required this.startedAt,
     required this.distanceM,
     required this.elapsedSec,
@@ -132,6 +166,8 @@ class ActivitySummaryItem {
   });
 
   final String id;
+  final String? title;
+  final String? runTypeLabel;
   final DateTime startedAt;
   final int distanceM;
   final int elapsedSec;
@@ -144,11 +180,29 @@ class ActivitySummaryItem {
   final ImpactAnalysis? impactAnalysis;
   final List<String> pbBadges;
 
+  String get displayRunType {
+    final t = runTypeLabel?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    return 'Lari';
+  }
+
+  String get displayTitle {
+    final t = title?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    final rt = runTypeLabel?.trim();
+    if (rt != null && rt.isNotEmpty) {
+      return '$rt ${formatDistanceNumber(distanceM, decimals: 1)} km';
+    }
+    return 'Lari ${formatDistanceNumber(distanceM, decimals: 1)} km';
+  }
+
   factory ActivitySummaryItem.fromJson(Map<String, dynamic> json) {
     final rawImpact = json['impactAnalysis'] as Map<String, dynamic>?;
     final rawPbs = json['pbBadges'] as List<dynamic>? ?? const [];
     return ActivitySummaryItem(
       id: json['id'] as String,
+      title: json['title'] as String?,
+      runTypeLabel: json['runTypeLabel'] as String?,
       startedAt: DateTime.parse(json['startedAt'].toString()),
       distanceM: (json['distanceM'] as num?)?.round() ?? 0,
       elapsedSec: (json['elapsedSec'] as num?)?.round() ?? 0,
@@ -166,6 +220,8 @@ class ActivitySummaryItem {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (title != null) 'title': title,
+        if (runTypeLabel != null) 'runTypeLabel': runTypeLabel,
         'startedAt': startedAt.toIso8601String(),
         'distanceM': distanceM,
         'elapsedSec': elapsedSec,
@@ -260,6 +316,11 @@ class HomeModeBlockInfo {
     required this.methodology,
     required this.status,
     this.recoveryEndDate,
+    this.currentWeek,
+    this.totalWeeks,
+    this.progressPct,
+    this.estimatedFinishSec,
+    this.weeklyTargetDistanceM,
   });
 
   final String id;
@@ -270,6 +331,11 @@ class HomeModeBlockInfo {
   final String methodology;
   final String status;
   final String? recoveryEndDate;
+  final int? currentWeek;
+  final int? totalWeeks;
+  final num? progressPct;
+  final int? estimatedFinishSec;
+  final int? weeklyTargetDistanceM;
 
   factory HomeModeBlockInfo.fromJson(Map<String, dynamic> json) {
     return HomeModeBlockInfo(
@@ -281,6 +347,11 @@ class HomeModeBlockInfo {
       methodology: (json['methodology'] as String?) ?? '',
       status: (json['status'] as String?) ?? 'active',
       recoveryEndDate: json['recoveryEndDate'] as String?,
+      currentWeek: (json['currentWeek'] as num?)?.round(),
+      totalWeeks: (json['totalWeeks'] as num?)?.round(),
+      progressPct: json['progressPct'] as num?,
+      estimatedFinishSec: (json['estimatedFinishSec'] as num?)?.round(),
+      weeklyTargetDistanceM: (json['weeklyTargetDistanceM'] as num?)?.round(),
     );
   }
 }
@@ -343,6 +414,65 @@ class ApparelSuggestionItem {
   }
 }
 
+class DailySuggestion {
+  const DailySuggestion({
+    required this.type,
+    required this.title,
+    this.targetZone,
+    this.distanceRangeKm,
+    this.paceMinSec,
+    this.paceMaxSec,
+    this.reason,
+  });
+
+  final String type;
+  final String title;
+  final String? targetZone;
+  final List<double>? distanceRangeKm;
+  final int? paceMinSec;
+  final int? paceMaxSec;
+  final String? reason;
+
+  factory DailySuggestion.fromJson(Map<String, dynamic> json) {
+    final rawRange = json['distanceRangeKm'] as List<dynamic>?;
+    return DailySuggestion(
+      type: (json['type'] as String?) ?? 'easy',
+      title: (json['title'] as String?) ?? '',
+      targetZone: json['targetZone'] as String?,
+      distanceRangeKm: rawRange?.map((e) => (e as num).toDouble()).toList(),
+      paceMinSec: (json['paceMinSec'] as num?)?.round(),
+      paceMaxSec: (json['paceMaxSec'] as num?)?.round(),
+      reason: json['reason'] as String?,
+    );
+  }
+}
+
+class PendingMissedSession {
+  const PendingMissedSession({
+    required this.id,
+    required this.scheduledDate,
+    required this.title,
+    required this.sessionType,
+    this.targetDistanceM,
+  });
+
+  final String id;
+  final String scheduledDate;
+  final String title;
+  final String sessionType;
+  final int? targetDistanceM;
+
+  factory PendingMissedSession.fromJson(Map<String, dynamic> json) {
+    return PendingMissedSession(
+      id: (json['id'] as String?) ?? '',
+      scheduledDate: (json['scheduledDate'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Sesi Latihan',
+      sessionType: (json['sessionType'] as String?) ?? 'easy',
+      targetDistanceM: (json['targetDistanceM'] as num?)?.round(),
+    );
+  }
+}
+
 class HomePauseInfo {
   const HomePauseInfo({
     required this.reason,
@@ -367,8 +497,12 @@ class HomeModeTile {
     this.weeklyDurationSec = 0,
     this.weeklyLoad = 0,
     this.weeklyRunCount = 0,
+    this.weeklyTargetDistanceM,
+    this.weeklyTargetSource,
+    this.dailySuggestion,
     this.block,
     this.nextSession,
+    this.pendingMissedSession,
     this.apparelSuggestions = const [],
     this.pause,
   });
@@ -378,8 +512,12 @@ class HomeModeTile {
   final int weeklyDurationSec;
   final int weeklyLoad;
   final int weeklyRunCount;
+  final int? weeklyTargetDistanceM;
+  final String? weeklyTargetSource;
+  final DailySuggestion? dailySuggestion;
   final HomeModeBlockInfo? block;
   final HomeNextSessionInfo? nextSession;
+  final PendingMissedSession? pendingMissedSession;
   final List<ApparelSuggestionItem> apparelSuggestions;
   final HomePauseInfo? pause;
 
@@ -390,6 +528,8 @@ class HomeModeTile {
     final rawApparel =
         json['apparelSuggestions'] as List<dynamic>? ?? const [];
     final rawPause = json['pause'] as Map<String, dynamic>?;
+    final rawSuggestion = json['dailySuggestion'] as Map<String, dynamic>?;
+    final rawMissed = json['pendingMissedSession'] as Map<String, dynamic>?;
 
     return HomeModeTile(
       mode: mode,
@@ -397,9 +537,17 @@ class HomeModeTile {
       weeklyDurationSec: (json['weeklyDurationSec'] as num?)?.round() ?? 0,
       weeklyLoad: (json['weeklyLoad'] as num?)?.round() ?? 0,
       weeklyRunCount: (json['weeklyRunCount'] as num?)?.round() ?? 0,
+      weeklyTargetDistanceM: (json['weeklyTargetDistanceM'] as num?)?.round(),
+      weeklyTargetSource: json['weeklyTargetSource'] as String?,
+      dailySuggestion: rawSuggestion != null
+          ? DailySuggestion.fromJson(rawSuggestion)
+          : null,
       block: rawBlock != null ? HomeModeBlockInfo.fromJson(rawBlock) : null,
       nextSession:
           rawNext != null ? HomeNextSessionInfo.fromJson(rawNext) : null,
+      pendingMissedSession: rawMissed != null
+          ? PendingMissedSession.fromJson(rawMissed)
+          : null,
       apparelSuggestions: rawApparel
           .whereType<Map<String, dynamic>>()
           .map(ApparelSuggestionItem.fromJson)
@@ -434,6 +582,7 @@ class HomeSummary {
     required this.tiles,
     required this.modeTile,
     required this.recentActivities,
+    this.latestActivitySplits = const [],
     required this.syncStatus,
   });
 
@@ -441,11 +590,14 @@ class HomeSummary {
   final HomeTiles tiles;
   final HomeModeTile modeTile;
   final List<ActivitySummaryItem> recentActivities;
+  final List<LatestActivitySplit> latestActivitySplits;
   final HomeSyncStatus syncStatus;
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) {
     final rawActivities =
         json['recentActivities'] as List<dynamic>? ?? const [];
+    final rawSplits =
+        json['latestActivitySplits'] as List<dynamic>? ?? const [];
     return HomeSummary(
       appMode: (json['appMode'] as String?) ?? 'free',
       tiles: HomeTiles.fromJson(
@@ -457,6 +609,10 @@ class HomeSummary {
       recentActivities: rawActivities
           .whereType<Map<String, dynamic>>()
           .map(ActivitySummaryItem.fromJson)
+          .toList(),
+      latestActivitySplits: rawSplits
+          .whereType<Map<String, dynamic>>()
+          .map(LatestActivitySplit.fromJson)
           .toList(),
       syncStatus: HomeSyncStatus.fromJson(
         (json['syncStatus'] as Map<String, dynamic>?) ?? const {},

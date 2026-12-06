@@ -81,6 +81,16 @@ class HomeRepository {
     );
   }
 
+  Future<void> resolveMissedSession(
+    String sessionId, {
+    required String action,
+  }) async {
+    await dio.post<Map<String, dynamic>>(
+      '/plan/sessions/$sessionId/resolve-missed',
+      data: {'action': action},
+    );
+  }
+
   Future<PaginatedActivitiesResult> fetchActivitiesPage({
     required int offset,
     int limit = 20,

@@ -101,3 +101,45 @@ int? parsePaceInput(String mmSs) {
   }
   return mins * 60 + secs;
 }
+
+String formatRelativeSyncTime(DateTime? lastSyncAt, {DateTime? now}) {
+  if (lastSyncAt == null) return 'Belum sinkron';
+  final ref = now ?? DateTime.now();
+  final diff = ref.difference(lastSyncAt.toLocal());
+  if (diff.inSeconds < 60) return 'Sinkron baru saja';
+  if (diff.inMinutes < 60) return 'Sinkron ${diff.inMinutes} mnt lalu';
+  if (diff.inHours < 24) return 'Sinkron ${diff.inHours} jam lalu';
+  return 'Sinkron ${diff.inDays} hr lalu';
+}
+
+DateTime isoWeekStartLocal(DateTime dt) {
+  final local = dt.toLocal();
+  final dateOnly = DateTime(local.year, local.month, local.day);
+  return dateOnly.subtract(Duration(days: dateOnly.weekday - 1));
+}
+
+String formatWeekRange(DateTime isoMonday) {
+  final start = DateTime(isoMonday.year, isoMonday.month, isoMonday.day);
+  final end = start.add(const Duration(days: 6));
+  final startMonth = _monthNames[start.month - 1];
+  final endMonth = _monthNames[end.month - 1];
+  if (start.month == end.month && start.year == end.year) {
+    return 'Minggu ${start.day}–${end.day} $endMonth';
+  }
+  return 'Minggu ${start.day} $startMonth–${end.day} $endMonth';
+}
+
+String formatEstimatedFinish(num? totalSec) {
+  if (totalSec == null || totalSec <= 0) return '—';
+  final roundedMins = (totalSec / 60).round();
+  final hours = roundedMins ~/ 60;
+  final mins = (roundedMins % 60).toString().padLeft(2, '0');
+  return '$hours:$mins';
+}
+
+String formatShortYmdDate(String ymd) {
+  final parsed = DateTime.tryParse('${ymd}T00:00:00');
+  if (parsed == null) return ymd;
+  return formatDateShort(parsed);
+}
+

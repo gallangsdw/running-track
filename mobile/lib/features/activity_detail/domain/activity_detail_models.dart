@@ -138,9 +138,40 @@ class PlannedSessionSummary {
   }
 }
 
+class NextPlannedSession {
+  const NextPlannedSession({
+    required this.id,
+    required this.scheduledDate,
+    required this.title,
+    required this.sessionType,
+    this.targetDistanceM,
+    this.targetDurationSec,
+  });
+
+  final String id;
+  final String scheduledDate;
+  final String title;
+  final String sessionType;
+  final int? targetDistanceM;
+  final int? targetDurationSec;
+
+  factory NextPlannedSession.fromJson(Map<String, dynamic> json) {
+    return NextPlannedSession(
+      id: (json['id'] as String?) ?? '',
+      scheduledDate: (json['scheduledDate'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Sesi Berikutnya',
+      sessionType: (json['sessionType'] as String?) ?? 'easy',
+      targetDistanceM: (json['targetDistanceM'] as num?)?.round(),
+      targetDurationSec: (json['targetDurationSec'] as num?)?.round(),
+    );
+  }
+}
+
 class ActivityDetail {
   const ActivityDetail({
     required this.id,
+    this.title,
+    this.runTypeLabel,
     required this.startedAt,
     required this.distanceM,
     required this.elapsedSec,
@@ -162,6 +193,7 @@ class ActivityDetail {
     required this.isEstimated,
     this.matchStatus,
     this.plannedSession,
+    this.nextPlannedSession,
     this.notes,
     required this.pbBadges,
     required this.laps,
@@ -169,6 +201,8 @@ class ActivityDetail {
   });
 
   final String id;
+  final String? title;
+  final String? runTypeLabel;
   final DateTime startedAt;
   final int distanceM;
   final int elapsedSec;
@@ -190,21 +224,33 @@ class ActivityDetail {
   final bool isEstimated;
   final String? matchStatus;
   final PlannedSessionSummary? plannedSession;
+  final NextPlannedSession? nextPlannedSession;
   final String? notes;
   final List<String> pbBadges;
   final List<ActivityLap> laps;
   final List<GearOption> gears;
 
+  String get displayRunType {
+    final rt = runTypeLabel?.trim();
+    if (rt != null && rt.isNotEmpty) return rt;
+    final t = title?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    return 'Lari';
+  }
+
   factory ActivityDetail.fromJson(Map<String, dynamic> json) {
     final rawZones = json['zoneSeconds'] as Map<String, dynamic>?;
     final rawImpact = json['impactAnalysis'] as Map<String, dynamic>?;
     final rawPlanned = json['plannedSession'] as Map<String, dynamic>?;
+    final rawNextPlanned = json['nextPlannedSession'] as Map<String, dynamic>?;
     final rawPbs = json['pbBadges'] as List<dynamic>? ?? const [];
     final rawLaps = json['laps'] as List<dynamic>? ?? const [];
     final rawGears = json['gears'] as List<dynamic>? ?? const [];
 
     return ActivityDetail(
       id: json['id'] as String,
+      title: json['title'] as String?,
+      runTypeLabel: json['runTypeLabel'] as String?,
       startedAt: DateTime.parse(json['startedAt'].toString()),
       distanceM: (json['distanceM'] as num?)?.round() ?? 0,
       elapsedSec: (json['elapsedSec'] as num?)?.round() ?? 0,
@@ -229,6 +275,9 @@ class ActivityDetail {
       matchStatus: json['matchStatus'] as String?,
       plannedSession:
           rawPlanned != null ? PlannedSessionSummary.fromJson(rawPlanned) : null,
+      nextPlannedSession: rawNextPlanned != null
+          ? NextPlannedSession.fromJson(rawNextPlanned)
+          : null,
       notes: json['notes'] as String?,
       pbBadges: rawPbs.map((e) => e.toString()).toList(),
       laps: rawLaps

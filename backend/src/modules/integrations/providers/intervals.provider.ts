@@ -24,6 +24,7 @@ export const STRAVA_WARNING_MESSAGE =
 
 interface IntervalsActivitySummary {
   id?: string | number;
+  name?: string;
   start_date_local?: string;
   start_date?: string;
   type?: string;
@@ -280,6 +281,7 @@ export class IntervalsProvider implements DataProvider {
     return {
       externalId: activityId,
       source: 'intervals_icu',
+      title: summary.name?.trim() || null,
       startedAt,
       elapsedSec,
       movingSec,

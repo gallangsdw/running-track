@@ -15,6 +15,13 @@
       "when": 1795955417937,
       "tag": "0001_neat_bill_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796547759909,
+      "tag": "0002_simple_rumiko_fujikawa",
+      "breakpoints": true
     }
   ]
 }

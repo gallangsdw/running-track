@@ -28,6 +28,7 @@ export interface RawStreams {
 export interface RawActivityPayload {
   externalId: string;
   source: ExternalSource;
+  title?: string | null;
   startedAt: Date;
   elapsedSec: number;
   movingSec: number;

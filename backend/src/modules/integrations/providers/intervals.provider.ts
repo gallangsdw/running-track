@@ -42,6 +42,12 @@ interface IntervalsActivitySummary {
 interface IntervalsStreamEntry {
   type?: string;
   data?: unknown[];
+  data2?: unknown[];
+}
+
+interface RawStreamEntry {
+  data: unknown[];
+  data2?: unknown[];
 }
 
 interface IntervalsIntervalEntry {
@@ -297,27 +303,46 @@ export class IntervalsProvider implements DataProvider {
     };
   }
 
-  private async fetchStreams(
+  async fetchStreams(
     activityId: string,
     credentials: ProviderCredentials,
   ): Promise<RawStreams> {
     const url = `${this.baseUrl}/activity/${encodeURIComponent(activityId)}/streams.json?types=time,latlng,altitude,velocity_smooth,heartrate,cadence`;
     try {
       const payload = await this.requestJson<
-        IntervalsStreamEntry[] | Record<string, unknown[]>
+        IntervalsStreamEntry[] | Record<string, unknown>
       >(url, credentials);
 
+      const byType = new Map<string, RawStreamEntry>();
       if (Array.isArray(payload)) {
-        const byType = new Map<string, unknown[]>();
         for (const item of payload) {
           if (item.type && Array.isArray(item.data)) {
-            byType.set(item.type, item.data);
+            byType.set(item.type, {
+              data: item.data,
+              data2: Array.isArray(item.data2) ? item.data2 : undefined,
+            });
           }
         }
         return this.normalizeStreamMap(byType);
       }
 
-      const byType = new Map<string, unknown[]>(Object.entries(payload));
+      if (payload && typeof payload === 'object') {
+        for (const [key, value] of Object.entries(payload)) {
+          if (Array.isArray(value)) {
+            byType.set(key, { data: value });
+          } else if (
+            value &&
+            typeof value === 'object' &&
+            Array.isArray((value as IntervalsStreamEntry).data)
+          ) {
+            const entry = value as IntervalsStreamEntry;
+            byType.set(key, {
+              data: entry.data!,
+              data2: Array.isArray(entry.data2) ? entry.data2 : undefined,
+            });
+          }
+        }
+      }
       return this.normalizeStreamMap(byType);
     } catch (error) {
       this.logger.warn(
@@ -369,31 +394,76 @@ export class IntervalsProvider implements DataProvider {
     }
   }
 
-  private normalizeStreamMap(byType: Map<string, unknown[]>): RawStreams {
-    const rawTime = (byType.get('time') ?? []) as Array<number | null>;
-    const len = rawTime.length;
-    const time = rawTime.map((val, idx) =>
-      typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : idx,
-    );
+  private isValidLatLng(lat: unknown, lng: unknown): boolean {
+    if (typeof lat !== 'number' || typeof lng !== 'number') {
+      return false;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return false;
+    }
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return false;
+    }
+    if (lat === 0 && lng === 0) {
+      return false;
+    }
+    return true;
+  }
 
-    const rawLatLng = byType.get('latlng') ?? [];
+  private normalizeStreamMap(byType: Map<string, RawStreamEntry>): RawStreams {
+    const rawTime = (byType.get('time')?.data ?? []) as Array<number | null>;
+    const latlngEntry = byType.get('latlng');
+    const rawLat = latlngEntry?.data ?? [];
+    const rawLng = latlngEntry?.data2;
+    const len =
+      rawTime.length > 0
+        ? rawTime.length
+        : Math.max(
+            rawLat.length,
+            rawLng?.length ?? 0,
+            byType.get('altitude')?.data.length ?? 0,
+            byType.get('velocity_smooth')?.data.length ?? 0,
+            byType.get('heartrate')?.data.length ?? 0,
+            byType.get('cadence')?.data.length ?? 0,
+          );
+
+    const time =
+      rawTime.length > 0
+        ? rawTime.map((val, idx) =>
+            typeof val === 'number' && Number.isFinite(val)
+              ? Math.round(val)
+              : idx,
+          )
+        : Array.from({ length: len }, (_, idx) => idx);
+
     const latlng: Array<[number, number] | null> = new Array(len);
-    for (let i = 0; i < len; i += 1) {
-      const pair = rawLatLng[i];
-      if (
-        Array.isArray(pair) &&
-        pair.length >= 2 &&
-        typeof pair[0] === 'number' &&
-        typeof pair[1] === 'number'
-      ) {
-        latlng[i] = [pair[0], pair[1]];
-      } else {
-        latlng[i] = null;
+    if (Array.isArray(rawLng)) {
+      // Format resmi Intervals.icu: lat di data[], lng di data2[]
+      for (let i = 0; i < len; i += 1) {
+        const lat = rawLat[i];
+        const lng = rawLng[i];
+        latlng[i] = this.isValidLatLng(lat, lng)
+          ? [lat as number, lng as number]
+          : null;
+      }
+    } else {
+      // Fallback format pasangan: [[lat, lng], ...]
+      for (let i = 0; i < len; i += 1) {
+        const pair = rawLat[i];
+        if (
+          Array.isArray(pair) &&
+          pair.length >= 2 &&
+          this.isValidLatLng(pair[0], pair[1])
+        ) {
+          latlng[i] = [pair[0] as number, pair[1] as number];
+        } else {
+          latlng[i] = null;
+        }
       }
     }
 
     const toNumArray = (key: string): Array<number | null> => {
-      const arr = byType.get(key) ?? [];
+      const arr = byType.get(key)?.data ?? [];
       return Array.from({ length: len }, (_, i) => {
         const val = arr[i];
         return typeof val === 'number' && Number.isFinite(val) ? val : null;

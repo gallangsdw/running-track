@@ -6,13 +6,20 @@ import {
   activities,
   activityLaps,
   dailyWellness,
+  StreamPreviewPayload,
 } from '../../database/schema';
 import { GearService } from '../gear/gear.service';
 import { MetricsService } from '../metrics/metrics.service';
+import {
+  buildLttbStreamPreview,
+  normalizeStream,
+  toColumnarStream,
+} from '../metrics/engine/stream-normalizer';
 import { PlanService } from '../plan/plan.service';
 import { isFuzzyDuplicate } from './ingestion.utils';
 import {
   RawActivityPayload,
+  RawStreams,
   RawWellnessDay,
 } from './providers/data-provider.interface';
 import {
@@ -59,7 +66,14 @@ export class IngestionService {
     for (const payload of payloads) {
       // 1. Exact deduplication: (user_id, external_source, external_id)
       const exactExisting = await db
-        .select({ id: activities.id })
+        .select({
+          id: activities.id,
+          streamR2Key: activities.streamR2Key,
+          streamPreview: activities.streamPreview,
+          elapsedSec: activities.elapsedSec,
+          movingSec: activities.movingSec,
+          distanceM: activities.distanceM,
+        })
         .from(activities)
         .where(
           and(
@@ -71,6 +85,35 @@ export class IngestionService {
         .limit(1);
 
       if (exactExisting.length > 0) {
+        const existing = exactExisting[0];
+        if (
+          !this.hasValidGpsInPreview(existing.streamPreview) &&
+          this.hasValidGpsInRawStreams(payload.streams)
+        ) {
+          const normalized = normalizeStream(payload.streams, {
+            elapsedSec: existing.elapsedSec,
+            movingSec: existing.movingSec,
+            distanceM: existing.distanceM,
+          });
+          const columnarStream = toColumnarStream(normalized);
+          const streamPreview = buildLttbStreamPreview(columnarStream, 450);
+          const streamKey =
+            existing.streamR2Key ?? `streams/${userId}/${existing.id}.json.gz`;
+
+          await this.streamStorage.putStream(streamKey, columnarStream);
+          await db
+            .update(activities)
+            .set({
+              streamR2Key: streamKey,
+              streamPreview,
+              updatedAt: new Date(),
+            })
+            .where(eq(activities.id, existing.id));
+
+          enriched += 1;
+          continue;
+        }
+
         skippedDuplicates += 1;
         continue;
       }
@@ -323,6 +366,50 @@ export class IngestionService {
     await this.metricsService.recomputeUserDailyWellnessAndImpacts(userId, []);
 
     return upserted;
+  }
+
+  private isValidCoordinate(lat: unknown, lng: unknown): boolean {
+    return (
+      typeof lat === 'number' &&
+      typeof lng === 'number' &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180 &&
+      !(lat === 0 && lng === 0)
+    );
+  }
+
+  private hasValidGpsInPreview(
+    preview: StreamPreviewPayload | null | undefined,
+  ): boolean {
+    const lat = preview?.lat;
+    const lng = preview?.lng;
+    if (!Array.isArray(lat) || !Array.isArray(lng)) {
+      return false;
+    }
+    const len = Math.min(lat.length, lng.length);
+    for (let i = 0; i < len; i += 1) {
+      if (this.isValidCoordinate(lat[i], lng[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private hasValidGpsInRawStreams(streams: RawStreams | undefined): boolean {
+    const latlng = streams?.latlng;
+    if (!Array.isArray(latlng)) {
+      return false;
+    }
+    return latlng.some(
+      (coord) =>
+        Array.isArray(coord) &&
+        coord.length >= 2 &&
+        this.isValidCoordinate(coord[0], coord[1]),
+    );
   }
 
   private toIntOrNull(value: number | null | undefined): number | null {

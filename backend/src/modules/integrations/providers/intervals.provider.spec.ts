@@ -161,4 +161,89 @@ describe('IntervalsProvider', () => {
       provider.verifyWebhook({ 'x-intervals-secret': 'wrong-secret' }, 'top-secret'),
     ).toBe(false);
   });
+
+  it('parses Intervals.icu native latlng format (data + data2) and filters invalid GPS coordinates', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/athlete/i123/activities')) {
+        return jsonResponse([
+          {
+            id: 'act-native-gps',
+            type: 'Run',
+            source: 'HUAWEI_HEALTH',
+            start_date: '2026-12-01T06:00:00Z',
+            distance: 3000,
+            elapsed_time: 900,
+            moving_time: 900,
+          },
+        ]);
+      }
+      if (url.includes('/activity/act-native-gps/streams.json')) {
+        return jsonResponse([
+          { type: 'time', data: [0, 1, 2, 3, 4, 5] },
+          {
+            type: 'latlng',
+            data: [-6.2088, null, 0, 95, -6.209, -6.2089],
+            data2: [106.8456, 106.8457, 0, 106.8458, 185, 106.8457],
+          },
+          { type: 'heartrate', data: [140, 142, 144, 145, 146, 147] },
+        ]);
+      }
+      if (url.includes('/activity/act-native-gps/intervals')) {
+        return jsonResponse([]);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const provider = new IntervalsProvider(undefined, {
+      baseUrl: 'https://intervals.icu/api/v1',
+      fetchFn: fetchMock as unknown as typeof fetch,
+      retryDelayMs: 1,
+    });
+
+    const result = await provider.fetchActivities(
+      { athleteId: 'i123', authMode: 'api_key', apiKey: 'secret-key' },
+      { oldest: '2026-12-01', newest: '2026-12-01' },
+    );
+
+    expect(result.activities).toHaveLength(1);
+    expect(result.activities[0].streams.latlng).toEqual([
+      [-6.2088, 106.8456],
+      null,
+      null,
+      null,
+      null,
+      [-6.2089, 106.8457],
+    ]);
+  });
+
+  it('handles streams without time array safely when latlng data + data2 is present', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse([
+        {
+          type: 'latlng',
+          data: [-6.2088, -6.2089],
+          data2: [106.8456, 106.8457],
+        },
+      ]),
+    );
+
+    const provider = new IntervalsProvider(undefined, {
+      baseUrl: 'https://intervals.icu/api/v1',
+      fetchFn: fetchMock as unknown as typeof fetch,
+      retryDelayMs: 1,
+    });
+
+    const streams = await provider.fetchStreams('act-no-time', {
+      athleteId: 'i123',
+      authMode: 'api_key',
+      apiKey: 'secret-key',
+    });
+
+    expect(streams.time).toEqual([0, 1]);
+    expect(streams.latlng).toEqual([
+      [-6.2088, 106.8456],
+      [-6.2089, 106.8457],
+    ]);
+  });
 });

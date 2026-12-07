@@ -2,6 +2,7 @@ export * from './activity-metrics';
 export * from './free-mode';
 export * from './gap-ngp';
 export * from './hr-drift-ef';
+export * from './km-splits';
 export * from './pb-detector';
 export * from './pmc';
 export * from './recovery-readiness';

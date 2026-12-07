@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../profile/domain/profile_models.dart';
 import '../../domain/home_models.dart';
 
 class StatusTilesGrid extends StatelessWidget {
-  const StatusTilesGrid({required this.tiles, super.key});
+  const StatusTilesGrid({
+    required this.tiles,
+    this.prefs,
+    super.key,
+  });
 
   final HomeTiles? tiles;
+  final HomeTilePrefs? prefs;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +41,40 @@ class StatusTilesGrid extends StatelessWidget {
     final sleepText =
         tiles?.sleepScore != null ? '${tiles!.sleepScore}' : '—';
 
+    final tileMap = <String, Widget>{
+      'recovery_hours': _StatusTile(
+        label: 'Recovery time',
+        value: recoveryText,
+        valueColor: recoveryColor,
+      ),
+      'readiness': _StatusTile(
+        label: 'Readiness',
+        value: readinessText,
+        valueColor: readinessColor,
+      ),
+      'training_load': _StatusTile(
+        label: 'Training load',
+        value: loadText,
+        valueColor: t.text,
+      ),
+      'sleep_score': _StatusTile(
+        label: 'Sleep score',
+        value: sleepText,
+        valueColor: tiles?.sleepScore != null ? t.text : t.muted,
+      ),
+    };
+
+    final order = prefs?.order ?? HomeTilePrefs.defaultOrder;
+    final visible = prefs?.visibleTiles ?? HomeTilePrefs.defaultOrder;
+    final orderedTiles = <Widget>[
+      for (final key in order)
+        if (visible.contains(key) && tileMap.containsKey(key)) tileMap[key]!,
+    ];
+
+    final children = orderedTiles.isEmpty
+        ? HomeTilePrefs.defaultOrder.map((k) => tileMap[k]!).toList()
+        : orderedTiles;
+
     return GridView.count(
       crossAxisCount: 2,
       crossAxisSpacing: 10,
@@ -42,28 +82,7 @@ class StatusTilesGrid extends StatelessWidget {
       childAspectRatio: 1.9,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      children: [
-        _StatusTile(
-          label: 'Recovery time',
-          value: recoveryText,
-          valueColor: recoveryColor,
-        ),
-        _StatusTile(
-          label: 'Readiness',
-          value: readinessText,
-          valueColor: readinessColor,
-        ),
-        _StatusTile(
-          label: 'Training load',
-          value: loadText,
-          valueColor: t.text,
-        ),
-        _StatusTile(
-          label: 'Sleep score',
-          value: sleepText,
-          valueColor: tiles?.sleepScore != null ? t.text : t.muted,
-        ),
-      ],
+      children: children,
     );
   }
 }

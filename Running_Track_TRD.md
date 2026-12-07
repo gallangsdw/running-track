@@ -482,7 +482,7 @@ Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codeg
 | **Integrations & Sync** | `POST /integrations/intervals/connect`, `DELETE /integrations/intervals`, `GET /integrations/status`, `POST /sync/trigger`, `GET /sync/jobs/:id`, `POST /imports/activities` | Koneksi & verifikasi Intervals.icu, pemicu delta sync, polling progres impor awal, upload `.fit`/`.tcx`/`.gpx`/`.zip`. |
 | **Webhooks** | `POST /webhooks/intervals` | Penerima webhook real-time dari Intervals.icu (validasi secret header). |
 | **Beranda (Aggregated)** | `GET /home/summary` | **1-shot payload** untuk mobile: `app_mode`, 4 tile status (`recovery_hours`, `readiness`, `training_load`, `sleep_score`), tile lebar mode aktif (termasuk `dailySuggestion` + `weeklyTargetDistanceM` pada Free, serta progres minggu/event + `estimatedFinishSec` + `pendingMissedSession` pada Training), `latestActivitySplits[]`, dan 10 aktivitas terbaru (`title`, `runTypeLabel`) + status sync. |
-| **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan, judul & gear) | Daftar terpaginasi (`title`, `runTypeLabel`), detail metrik + `impact_analysis` + `nextPlannedSession` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
+| **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan, judul & gear) | Daftar terpaginasi (`title`, `runTypeLabel`), detail metrik + `impact_analysis` + `nextPlannedSession` + `zoneBoundaries` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
 | **Plan & Blocks** | `GET /plan/current`, `POST /plan/blocks/preview`, `POST /plan/blocks`, `GET /plan/sessions/:id`, `PATCH /plan/sessions/:id`, `POST /plan/sessions/:id/resolve-missed`, `POST /plan/revisions/:id/undo`, `POST /plan/pause`, `POST /plan/pause/end`, `GET /plan/races` | Wizard Block preview & create, kalender & detail sesi, respon *"skip atau belum tercatat?"*, auto-shift & Undo, Mode Jeda, riwayat race. |
 | **Performance** | `GET /performance/overview?range=4w\|3m\|6m\|1y`, `GET /performance/pbs` | Data seri `CTL/ATL/TSB`, volume mingguan, distribusi intensitas zona, grafik `EF` (*Pace pada HR sama*), dan rekor PB. |
 | **Profile, Zones & Gear** | `GET /profile/settings`, `PATCH /profile/settings`, `GET /gears`, `POST /gears`, `PATCH /gears/:id`, `DELETE /gears/:id`, `GET /account/export`, `DELETE /account` | Pengaturan Zone Model, threshold & `weeklyTargetDistanceM` (memicu recalculation job), CRUD sepatu & pakaian, ekspor data penuh & hapus akun. |
@@ -502,7 +502,32 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 2. **`GET /api/v1/activities`:**
    - Setiap item pada `items[]` menambahkan `title: string` dan `runTypeLabel: string`.
 3. **`GET /api/v1/activities/:id`:**
-   - Top-level menambahkan `title: string`, `runTypeLabel: string`, dan `nextPlannedSession: { id: string, scheduledDate: string, title: string, sessionType: string, targetDistanceM: number | null, targetDurationSec: number | null } | null` (sesi terjadwal terdekat berikutnya pada Mode `Training` untuk baris `"Besok: ..."` di Kartu Dampak; `null` pada Mode `Free`/`Jeda`).
+   - Top-level menambahkan `title: string`, `runTypeLabel: string`, `nextPlannedSession: { id: string, scheduledDate: string, title: string, sessionType: string, targetDistanceM: number | null, targetDurationSec: number | null } | null` (sesi terjadwal terdekat berikutnya pada Mode `Training` untuk baris `"Besok: ..."` di Kartu Dampak; `null` pada Mode `Free`/`Jeda`), dan **`zoneBoundaries`** *(aditif/nullable, tanpa query DB tambahan karena diekspos dari `resolveZoneBoundaries(config)` yang sudah dihitung di `getActivityDetail`)*:
+     ```json
+     {
+       "zoneBoundaries": {
+         "model": "hr_zones",
+         "hrMethod": "friel_lthr",
+         "lthr": 170,
+         "thresholdPaceSec": 300,
+         "hrZones": [
+           { "zone": "z1", "label": "Pemulihan", "minHr": 0, "maxHr": 144 },
+           { "zone": "z2", "label": "Aerobik", "minHr": 145, "maxHr": 152 },
+           { "zone": "z3", "label": "Tempo", "minHr": 153, "maxHr": 160 },
+           { "zone": "z4", "label": "Threshold", "minHr": 161, "maxHr": 170 },
+           { "zone": "z5", "label": "VO2 Max", "minHr": 171, "maxHr": null }
+         ],
+         "paceZones": [
+           { "zone": "z1", "label": "Pemulihan", "minPaceSecPerKm": 388, "maxPaceSecPerKm": null },
+           { "zone": "z2", "label": "Aerobik", "minPaceSecPerKm": 340, "maxPaceSecPerKm": 388 },
+           { "zone": "z3", "label": "Tempo", "minPaceSecPerKm": 315, "maxPaceSecPerKm": 340 },
+           { "zone": "z4", "label": "Threshold", "minPaceSecPerKm": 295, "maxPaceSecPerKm": 315 },
+           { "zone": "z5", "label": "VO2 Max", "minPaceSecPerKm": null, "maxPaceSecPerKm": 295 }
+         ]
+       }
+     }
+     ```
+   - **Kompatibilitas & Aturan Klien `zoneBoundaries`:** Tidak mengubah `zoneSeconds` yang sudah ada; mobile membaca `zoneBoundaries` secara defensif (nullable). Jika `isEstimated === false && zoneBoundaries.model === 'hr_zones'`, tampilkan rentang `hrZones` (`bpm`); jika `isEstimated === true` atau model berbasis pace, tampilkan rentang `paceZones` (`/km`). `zoneBoundaries` merepresentasikan konfigurasi ambang pelari saat ini (konsisten dengan cara `intensityFactor` dihitung di `getActivityDetail`).
 
 ---
 
@@ -528,7 +553,7 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 | Zona `Z1` → `Z5` | `#7DD3FC`, `#5EEAD4`, `#FDE047`, `#FB923C`, `#F87171` | `#0EA5E9`, `#14B8A6`, `#CA8A04`, `#EA580C`, `#DC2626` |
 
 - **Implementasi Urutan Layar & Grafik Interaktif Tersinkron (`Detail Activity` — Hi-Fi Wave 1):**
-  - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.
+  - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` (ketuk untuk membuka **Bottom Sheet Detail 5 Zona** berisi nama/manfaat `Z1–Z5`, durasi `mm:ss`, persentase, rentang `bpm`/`/km` dari `zoneBoundaries`, penanda sumber zona, & shortcut `Atur zona`) → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.
   - Bagian grafik dipecah menjadi **3 panel `CustomPainter` terpisah secara vertikal**: 1) **Panel Pace** (garis `--pace` + rata-rata & garis target pace sesi), 2) **Panel Detak Jantung** (garis `--hr` + rata/maks & penanda `drift +X%`), dan 3) **Panel Elevasi** (area abu-abu + kenaikan total `naik +Xm`). Panel Pace dan Detak Jantung turut menggambar siluet/area profil elevasi tipis di latar belakang sebagai pembanding topografi, dengan masing-masing panel dibungkus `RepaintBoundary` agar hanya layer garis scrubber yang digambar ulang saat disentuh (60–120fps).
   - Seluruh 3 panel berbagi **satu `ValueNotifier<int?> activeIndex`**: `GestureDetector` pada salah satu panel menghitung indeks titik $i \in [0..N]$ dari posisi horizontal jari lalu memperbarui `activeIndex`, yang langsung menggerakkan: 1) garis scrubber vertikal & tooltip nilai pada **ketiga panel secara bersamaan**, dan 2) koordinat marker `(lat[i], lng[i])` pada **MapLibre GL** (`maplibre_gl`) tanpa me-rebuild halaman.
   - Memicu `HapticFeedback.selectionClick()` ketika jari melewati batas kilometer/lap atau titik anotasi drift (menghormati *Reduce Motion* OS untuk transisi UI).

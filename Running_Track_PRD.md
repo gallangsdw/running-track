@@ -217,14 +217,20 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
     3. **Panel `ELEVASI`:** area abu-abu dengan total kenaikan elevasi (`naik +82 m`).
   - Panel `PACE` dan `DETAK JANTUNG` menampilkan garis & area abu-abu profil elevasi di latar sebagai pembanding topografi.
   - Menggeser jari (*scrubber*) di salah satu panel menyinkronkan garis vertikal & tooltip nilai presisi pada **ketiga panel sekaligus**, menggerakkan marker posisi di Peta Rute secara real-time, dan memicu haptic ringan pada batas lap/km serta titik anotasi drift.
-- **FR-03.4 Distribusi Zona (Bar 1 Baris) & Tabel 5 Lap (+ Lipat Sisanya):**
-  - **Distribusi Zona:** Menampilkan 5-zone stacked bar dalam **1 baris** ringkas beserta persentase (`Z1`–`Z5`) sesuai Zone Model aktif (`HR Zones / % LTHR` sebagai default; bila data HR kosong atau coverage HR `< 50%`, fallback ke zona pace + label `Perkiraan`).
+- **FR-03.4 Distribusi Zona (Bar 1 Baris & Bottom Sheet Detail 5 Zona) & Tabel 5 Lap (+ Lipat Sisanya):**
+  - **Distribusi Zona (Bar 1 Baris):** Menampilkan 5-zone stacked bar dalam **1 baris** ringkas beserta persentase (`Z1`–`Z5`) sesuai Zone Model aktif (`HR Zones / % LTHR` sebagai default; bila data HR kosong atau coverage HR `< 50%`, fallback ke zona pace + label `Perkiraan`).
+  - **Bottom Sheet Detail 5 Zona (Tap pada Kartu/Bar Distribusi Zona):** Mengetuk kartu atau bar Distribusi Zona membuka Bottom Sheet rincian `Z1–Z5` yang menampilkan:
+    1. Nama & deskripsi singkat manfaat tiap zona (`Pemulihan`, `Aerobik`, `Tempo`, `Threshold`, `VO2 Max`).
+    2. **Durasi presisi (`mm:ss`)**, **persentase (`%`)**, dan bar proporsional per zona.
+    3. **Rentang batas personal pelari** sesuai model zona aktif (`bpm` saat berbasis `HR Zones / % LTHR`, atau `mm:ss /km` saat berbasis pace / fallback `Perkiraan`).
+    4. Penanda sumber zona (`Berbasis HR (% LTHR)` vs `Perkiraan (Pace)`) dan tombol pintasan **`Atur zona`** menuju pengaturan Zone Model.
   - **Tabel Lap / Split:** Menampilkan kolom `Lap`, `Jarak`, `Pace`, `HR`, `Cad`, `Elev` untuk **5 lap pertama**, dan **melipat sisa lap** ke baris ringkas expandable (`… N lap`) agar pengguna dapat membuka seluruh lap bila diperlukan tanpa membuat halaman terlalu panjang.
 - **FR-03.5 Akordeon `"Detail teknis"` & `"Penjelasan"`:** Mengetuk masing-masing akordeon di bagian bawah membuka panel inline di halaman yang sama (`Detail teknis · 9 metrik` berisi `NGP`, `GAP`, `IF`, `rTSS`, `hrTSS`, `HR Drift %`, `Efficiency Factor`, `Avg Cadence`, `Elevation Gain/Loss`; `Penjelasan · 6 istilah` berisi glosarium ringkas dalam bahasa awam).
 
 **Acceptance Criteria `FR-03`:**
 - Aktivitas tanpa data HR atau dengan coverage HR `< 50%` tetap bisa dianalisis menggunakan `rTSS` dan fallback ke zona pace, serta konsisten menampilkan chip `Perkiraan` dan menyembunyikan metrik `HR Drift`.
 - Scrubbing pada salah satu dari 3 panel grafik menggerakkan garis scrubber pada seluruh panel dan marker pada peta rute pada 60fps.
+- Mengetuk kartu/bar Distribusi Zona membuka Bottom Sheet rincian `Z1–Z5` dengan rentang batas `bpm` (HR aktif) atau `/km` (pace / fallback `Perkiraan`), durasi `mm:ss`, persentase, dan tombol pintasan `Atur zona`.
 - Tabel Lap menampilkan maksimal 5 baris awal secara default dan memungkinkan pengguna memperluas sisa lap yang terlipat; chip `Atur zona` menavigasi ke pengaturan Zone Model.
 
 ---

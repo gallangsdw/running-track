@@ -146,7 +146,7 @@ describe('WellnessService', () => {
     expect(home.latestActivitySplits).toHaveLength(2);
     expect(home.recentActivities).toHaveLength(1);
     expect(home.recentActivities[0].runTypeLabel).toBe('Easy');
-    expect(home.recentActivities[0].title).toBe('Easy 10.0 km');
+    expect(home.recentActivities[0].title).toBe('10K');
     expect(home.recentActivities[0].pbBadges).toEqual(['10k']);
     expect(home.modeTile.mode).toBe('free');
     expect(home.modeTile.weeklyTargetDistanceM).toBe(20000);

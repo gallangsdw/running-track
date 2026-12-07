@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatFallbackActivityTitle,
   isGenericActivityTitle,
   resolveRunTypeAndTitle,
   resolveRunTypeLabel,
@@ -98,6 +99,15 @@ describe('resolveRunTypeAndTitle (TRD §4.4)', () => {
         avgRunDistance30dM: 9000,
         zoneSeconds: { z1: 500, z2: 4300, z3: 0, z4: 0, z5: 0 },
       }),
+    ).toEqual({ runTypeLabel: 'Long Run', title: '15K' });
+
+    expect(
+      resolveRunTypeAndTitle({
+        distanceM: 16000,
+        movingSec: 5100,
+        avgRunDistance30dM: 9000,
+        zoneSeconds: { z1: 500, z2: 4600, z3: 0, z4: 0, z5: 0 },
+      }),
     ).toEqual({ runTypeLabel: 'Long Run', title: 'Long run' });
 
     // Higher 30d average (13 km -> threshold 17.55 km) keeps 15 km under distance rule unless >= 5400s
@@ -156,5 +166,48 @@ describe('resolveRunTypeAndTitle (TRD §4.4)', () => {
       zoneSeconds: null,
     });
     expect(custom).toEqual({ runTypeLabel: 'Easy', title: 'Track Tuesday 400m' });
+  });
+
+  it('formats fallback distance milestones without runTypeLabel prefix (5K, 10K, 15K, Half-Marathon, Marathon) plus Ultra and non-milestone ranges', () => {
+    // 5K (4850 - 5300 m) and boundaries outside
+    expect(formatFallbackActivityTitle('Easy', 4850)).toBe('5K');
+    expect(formatFallbackActivityTitle('Interval', 5010)).toBe('5K');
+    expect(formatFallbackActivityTitle('Recovery', 5300)).toBe('5K');
+    expect(formatFallbackActivityTitle('Easy', 4849)).toBe('Easy 4.8 km');
+    expect(formatFallbackActivityTitle('Easy', 5301)).toBe('Easy 5.3 km');
+
+    // 10K (9750 - 10400 m)
+    expect(formatFallbackActivityTitle('Threshold', 9750)).toBe('10K');
+    expect(formatFallbackActivityTitle('Interval', 10000)).toBe('10K');
+    expect(formatFallbackActivityTitle('Easy', 10400)).toBe('10K');
+
+    // 15K (14700 - 15500 m)
+    expect(formatFallbackActivityTitle('Long Run', 14700)).toBe('15K');
+    expect(formatFallbackActivityTitle('Threshold', 15500)).toBe('15K');
+
+    // Half-Marathon (20800 - 21700 m)
+    expect(formatFallbackActivityTitle('Long Run', 20800)).toBe('Half-Marathon');
+    expect(formatFallbackActivityTitle('Easy', 21100)).toBe('Half-Marathon');
+    expect(formatFallbackActivityTitle('Race', 21100)).toBe('Half-Marathon');
+    expect(formatFallbackActivityTitle('Interval', 21100)).toBe('Half-Marathon');
+    expect(formatFallbackActivityTitle('Threshold', 21700)).toBe('Half-Marathon');
+    expect(formatFallbackActivityTitle('Tempo', 21100)).toBe('Half-Marathon');
+
+    // Marathon (41800 - 43200 m)
+    expect(formatFallbackActivityTitle('Long Run', 41800)).toBe('Marathon');
+    expect(formatFallbackActivityTitle('Race', 42195)).toBe('Marathon');
+    expect(formatFallbackActivityTitle('Easy', 42500)).toBe('Marathon');
+    expect(formatFallbackActivityTitle('Interval', 42195)).toBe('Marathon');
+    expect(formatFallbackActivityTitle('Threshold', 43200)).toBe('Marathon');
+
+    // Ultra (>= 45000 m)
+    expect(formatFallbackActivityTitle('Long Run', 45000)).toBe('Ultra 45.0 km');
+    expect(formatFallbackActivityTitle('Easy', 50250)).toBe('Ultra 50.3 km');
+
+    // Non-milestone distances
+    expect(formatFallbackActivityTitle('Tempo', 8000)).toBe('Tempo 8.0 km');
+    expect(formatFallbackActivityTitle('Long Run', 16000)).toBe('Long run');
+    expect(formatFallbackActivityTitle('Easy', 6000)).toBe('Easy 6.0 km');
+    expect(formatFallbackActivityTitle('Recovery', 4500)).toBe('Recovery 4.5 km');
   });
 });

@@ -301,7 +301,8 @@ describe('ActivitiesService', () => {
       storage,
       {
         loadUserMetricsConfig: async () => ({
-          zoneModel: 'threshold_pace',
+          zoneModel: 'hr_zones',
+          lthr: 170,
           thresholdPaceSec: 300,
         }),
         resolveAppMode: async () => 'training',
@@ -312,14 +313,58 @@ describe('ActivitiesService', () => {
     expect(detail.rtss).toBe(72.5);
     expect(detail.intensityFactor).toBe(1.02);
     expect(detail.runTypeLabel).toBe('Easy');
-    expect(detail.title).toBe('Easy 10.0 km');
+    expect(detail.title).toBe('10K');
+    expect(detail.zoneBoundaries.model).toBe('hr_zones');
+    expect(detail.zoneBoundaries.hrMethod).toBe('friel_lthr');
+    expect(detail.zoneBoundaries.lthr).toBe(170);
+    expect(detail.zoneBoundaries.thresholdPaceSec).toBe(300);
+    expect(detail.zoneBoundaries.hrZones).toHaveLength(5);
+    expect(detail.zoneBoundaries.hrZones.map((z) => z.zone)).toEqual([
+      'z1',
+      'z2',
+      'z3',
+      'z4',
+      'z5',
+    ]);
+    expect(detail.zoneBoundaries.hrZones.map((z) => z.label)).toEqual([
+      'Pemulihan',
+      'Aerobik',
+      'Tempo',
+      'Threshold',
+      'VO2 Max',
+    ]);
+    expect(typeof detail.zoneBoundaries.hrZones[0].minHr).toBe('number');
+    expect(typeof detail.zoneBoundaries.hrZones[0].maxHr).toBe('number');
+    expect(typeof detail.zoneBoundaries.hrZones[3].maxHr).toBe('number');
+    expect(detail.zoneBoundaries.hrZones[4].maxHr).toBeNull();
+    expect(detail.zoneBoundaries.paceZones).toHaveLength(5);
+    expect(detail.zoneBoundaries.paceZones.map((z) => z.label)).toEqual([
+      'Pemulihan',
+      'Aerobik',
+      'Tempo',
+      'Threshold',
+      'VO2 Max',
+    ]);
+    expect(detail.zoneBoundaries.paceZones[0].minPaceSecPerKm).toBeGreaterThan(
+      300,
+    );
+    expect(detail.zoneBoundaries.paceZones[0].maxPaceSecPerKm).toBeNull();
+    expect(
+      detail.zoneBoundaries.paceZones[1].minPaceSecPerKm,
+    ).toBeLessThanOrEqual(
+      detail.zoneBoundaries.paceZones[1].maxPaceSecPerKm as number,
+    );
+    expect(detail.zoneBoundaries.paceZones[4].minPaceSecPerKm).toBeNull();
+    expect(detail.zoneBoundaries.paceZones[4].maxPaceSecPerKm).toBeLessThan(
+      300,
+    );
     expect(detail.nextPlannedSession?.id).toBe('ps-next');
     expect(detail.pbBadges).toEqual(['10k']);
     expect(detail.laps).toHaveLength(1);
     expect(detail.gears).toHaveLength(1);
 
     const list = await service.listActivities('u1', { limit: 10, offset: 0 });
-    expect(list.items[0].title).toBe('Easy 10.0 km');
+    expect(list.items[0].title).toBe('10K');
     expect(list.items[0].runTypeLabel).toBe('Easy');
 
     const mobileStream = await service.getActivityStreams('u1', ACT_ID, 'mobile');

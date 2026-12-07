@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../../database/database.service';
+import { activities, activityLaps } from '../../database/schema';
 import { MetricsService } from '../metrics/metrics.service';
+import { analyzeActivityMetrics } from '../metrics/engine/activity-metrics';
 import { IngestionService } from './ingestion.service';
 import { RawActivityPayload } from './providers/data-provider.interface';
 import { StreamStorage } from './storage/stream-storage.interface';
@@ -181,5 +183,156 @@ describe('IngestionService exact-duplicate GPS enrichment', () => {
     });
     expect(streamStorage.putStream).not.toHaveBeenCalled();
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+function createInsertMocks() {
+  const insertedLaps: Array<Record<string, unknown>> = [];
+  let selectCall = 0;
+
+  const selectMock = vi.fn(() => ({
+    from: vi.fn(() => ({
+      where: vi.fn(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          // Exact deduplication query returns .limit(1)
+          return { limit: vi.fn().mockResolvedValue([]) };
+        }
+        // Fuzzy deduplication nearby query resolves directly
+        return Promise.resolve([]);
+      }),
+    })),
+  }));
+
+  const txInsertMock = vi.fn((table: unknown) => ({
+    values: vi.fn(async (rows: unknown) => {
+      if (table === activityLaps && Array.isArray(rows)) {
+        insertedLaps.push(...(rows as Array<Record<string, unknown>>));
+      }
+      return undefined;
+    }),
+  }));
+
+  const db = {
+    select: selectMock,
+    transaction: vi.fn(async (cb: (tx: { insert: typeof txInsertMock }) => Promise<void>) =>
+      cb({ insert: txInsertMock }),
+    ),
+  };
+
+  const userConfig = {
+    zoneModel: 'hr_zones' as const,
+    thresholdPaceSec: null,
+    lthr: null,
+    hrMax: null,
+    restingHr: null,
+    vdot: null,
+    targetRaceDistanceM: null,
+    targetRaceTimeSec: null,
+  };
+
+  const metricsService = {
+    loadUserMetricsConfig: vi.fn().mockResolvedValue(userConfig),
+    analyzeAndPrepareActivity: vi.fn(
+      async (_userId: string, payload: RawActivityPayload) =>
+        analyzeActivityMetrics(payload, userConfig),
+    ),
+    upsertDetectedPbs: vi.fn().mockResolvedValue(undefined),
+    recomputeUserDailyWellnessAndImpacts: vi.fn().mockResolvedValue(undefined),
+  } as unknown as MetricsService;
+
+  const streamStorage: StreamStorage = {
+    putStream: vi.fn().mockResolvedValue(undefined),
+    getStream: vi.fn().mockResolvedValue(null),
+    deleteStream: vi.fn().mockResolvedValue(undefined),
+  };
+
+  return {
+    service: new IngestionService(
+      { db } as unknown as DatabaseService,
+      streamStorage,
+      metricsService,
+    ),
+    insertedLaps,
+    activitiesTable: activities,
+  };
+}
+
+function makeMultiKmPayload(laps: RawActivityPayload['laps']): RawActivityPayload {
+  // 2500m over 750s (~5:00/km)
+  const totalSec = 750;
+  const n = totalSec + 1;
+  const speed = 2500 / totalSec;
+  return makePayload({
+    externalId: 'multi-km-1',
+    elapsedSec: totalSec,
+    movingSec: totalSec,
+    distanceM: 2500,
+    laps,
+    streams: {
+      time: Array.from({ length: n }, (_, i) => i),
+      altitude: Array.from({ length: n }, () => 10),
+      velocity: Array.from({ length: n }, () => speed),
+      heartrate: Array.from({ length: n }, () => 150),
+      cadence: Array.from({ length: n }, () => 174),
+    },
+  });
+}
+
+describe('IngestionService 1 km splits fallback', () => {
+  it('generates 1 km splits when incoming payload has <= 1 lap and distance > 1200m', async () => {
+    const { service, insertedLaps } = createInsertMocks();
+
+    const summary = await service.ingestActivities('user-1', [
+      makeMultiKmPayload([
+        {
+          lapIndex: 1,
+          distanceM: 2500,
+          durationSec: 750,
+          avgPaceSec: 300,
+          avgHr: 150,
+        },
+      ]),
+    ]);
+
+    expect(summary).toEqual({
+      inserted: 1,
+      enriched: 0,
+      skippedDuplicates: 0,
+    });
+    expect(insertedLaps).toHaveLength(3);
+    expect(insertedLaps.map((l) => l.lapIndex)).toEqual([1, 2, 3]);
+    expect(insertedLaps.map((l) => l.distanceM)).toEqual([1000, 1000, 500]);
+  });
+
+  it('preserves source laps when incoming payload already has 2+ laps', async () => {
+    const { service, insertedLaps } = createInsertMocks();
+
+    const summary = await service.ingestActivities('user-1', [
+      makeMultiKmPayload([
+        {
+          lapIndex: 1,
+          distanceM: 1200,
+          durationSec: 360,
+          avgPaceSec: 300,
+          avgHr: 148,
+        },
+        {
+          lapIndex: 2,
+          distanceM: 1300,
+          durationSec: 390,
+          avgPaceSec: 300,
+          avgHr: 154,
+        },
+      ]),
+    ]);
+
+    expect(summary).toEqual({
+      inserted: 1,
+      enriched: 0,
+      skippedDuplicates: 0,
+    });
+    expect(insertedLaps).toHaveLength(2);
+    expect(insertedLaps.map((l) => l.distanceM)).toEqual([1200, 1300]);
   });
 });

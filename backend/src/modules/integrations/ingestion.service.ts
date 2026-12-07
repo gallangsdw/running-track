@@ -10,6 +10,7 @@ import {
 } from '../../database/schema';
 import { GearService } from '../gear/gear.service';
 import { MetricsService } from '../metrics/metrics.service';
+import { buildKmSplitsFromStream } from '../metrics/engine/km-splits';
 import {
   buildLttbStreamPreview,
   normalizeStream,
@@ -253,9 +254,20 @@ export class IngestionService {
             isEstimated: metrics.isEstimated,
           });
 
-          if (payload.laps.length > 0) {
+          const shouldFallbackToKmSplits =
+            payload.laps.length === 0 ||
+            (payload.laps.length === 1 && metrics.distanceM > 1200);
+          const generatedSplits = shouldFallbackToKmSplits
+            ? buildKmSplitsFromStream(metrics.normalized, {
+                targetDistanceM: metrics.distanceM,
+              })
+            : [];
+          const lapsToInsert =
+            generatedSplits.length > 0 ? generatedSplits : payload.laps;
+
+          if (lapsToInsert.length > 0) {
             await tx.insert(activityLaps).values(
-              payload.laps.map((lap) => ({
+              lapsToInsert.map((lap) => ({
                 activityId,
                 lapIndex: lap.lapIndex,
                 distanceM: lap.distanceM,

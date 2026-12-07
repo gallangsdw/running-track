@@ -64,8 +64,10 @@ void main() {
       '{"id":"a1"}',
     );
     await db.saveActivityStreamJson('a1', 'mobile', '{"sampleCount":10}');
+    await db.savePayloadJson('plan_current', '{"appMode":"free"}');
 
     expect(await db.getActivityStreamJson('a1'), '{"sampleCount":10}');
+    expect(await db.getPayloadJson('plan_current'), '{"appMode":"free"}');
 
     await db.clearAllCache();
 
@@ -73,6 +75,7 @@ void main() {
     expect(await db.getRecentActivitiesJson(), isEmpty);
     expect(await db.getActivityDetailJson('a1'), isNull);
     expect(await db.getActivityStreamJson('a1'), isNull);
+    expect(await db.getPayloadJson('plan_current'), isNull);
   });
 
   test('HomeSummary.fromJson aman mem-parsing cache v1.0 tanpa field v1.1', () {

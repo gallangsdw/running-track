@@ -12,6 +12,11 @@ import 'features/onboarding/presentation/intervals_connect_screen.dart';
 import 'features/onboarding/presentation/zone_wizard_screen.dart';
 import 'features/performance/performance_screen.dart';
 import 'features/plan/plan_screen.dart';
+import 'features/plan/presentation/block_wizard_screen.dart';
+import 'features/plan/presentation/race_history_screen.dart';
+import 'features/plan/presentation/session_detail_screen.dart';
+import 'features/profile/presentation/gear_management_screen.dart';
+import 'features/profile/presentation/zone_settings_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/app_shell.dart';
 
@@ -84,6 +89,34 @@ final _routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id'] ?? '';
           return ActivityDetailScreen(activityId: id);
         },
+      ),
+      GoRoute(
+        path: '/plan/wizard',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const BlockWizardScreen(),
+      ),
+      GoRoute(
+        path: '/plan/sessions/:id',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return SessionDetailScreen(sessionId: id);
+        },
+      ),
+      GoRoute(
+        path: '/plan/races',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const RaceHistoryScreen(),
+      ),
+      GoRoute(
+        path: '/profile/zones',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ZoneSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/profile/gears',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const GearManagementScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

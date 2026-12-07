@@ -38,11 +38,21 @@ class CachedActivityStreams extends Table {
   Set<Column> get primaryKey => {activityId};
 }
 
+class CachedPayloads extends Table {
+  TextColumn get cacheKey => text()();
+  TextColumn get payloadJson => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {cacheKey};
+}
+
 @DriftDatabase(
   tables: [
     CachedHomeSummaries,
     CachedActivities,
     CachedActivityStreams,
+    CachedPayloads,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -51,7 +61,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(cachedPayloads);
+          }
+        },
+      );
 
   Future<String?> getHomeSummaryJson() async {
     final row = await (select(cachedHomeSummaries)
@@ -178,11 +198,30 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<String?> getPayloadJson(String key) async {
+    final row = await (select(cachedPayloads)
+          ..where((t) => t.cacheKey.equals(key))
+          ..limit(1))
+        .getSingleOrNull();
+    return row?.payloadJson;
+  }
+
+  Future<void> savePayloadJson(String key, String json) async {
+    await into(cachedPayloads).insertOnConflictUpdate(
+      CachedPayloadsCompanion.insert(
+        cacheKey: key,
+        payloadJson: json,
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
   Future<void> clearAllCache() async {
     await transaction(() async {
       await delete(cachedHomeSummaries).go();
       await delete(cachedActivities).go();
       await delete(cachedActivityStreams).go();
+      await delete(cachedPayloads).go();
     });
   }
 }

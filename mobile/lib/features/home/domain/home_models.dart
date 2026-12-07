@@ -1,4 +1,5 @@
 import '../../../core/utils/formatters.dart';
+import '../../profile/domain/profile_models.dart';
 
 class ImpactFactor {
   const ImpactFactor({
@@ -605,6 +606,7 @@ class HomeSummary {
     required this.recentActivities,
     this.latestActivitySplits = const [],
     required this.syncStatus,
+    this.homeTilePrefs,
   });
 
   final String appMode;
@@ -613,12 +615,14 @@ class HomeSummary {
   final List<ActivitySummaryItem> recentActivities;
   final List<LatestActivitySplit> latestActivitySplits;
   final HomeSyncStatus syncStatus;
+  final HomeTilePrefs? homeTilePrefs;
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) {
     final rawActivities =
         json['recentActivities'] as List<dynamic>? ?? const [];
     final rawSplits =
         json['latestActivitySplits'] as List<dynamic>? ?? const [];
+    final rawPrefs = json['homeTilePrefs'] as Map<String, dynamic>?;
     return HomeSummary(
       appMode: (json['appMode'] as String?) ?? 'free',
       tiles: HomeTiles.fromJson(
@@ -638,6 +642,8 @@ class HomeSummary {
       syncStatus: HomeSyncStatus.fromJson(
         (json['syncStatus'] as Map<String, dynamic>?) ?? const {},
       ),
+      homeTilePrefs:
+          rawPrefs != null ? HomeTilePrefs.fromJson(rawPrefs) : null,
     );
   }
 }

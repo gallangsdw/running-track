@@ -13,6 +13,15 @@ import 'package:running_track/features/auth/presentation/auth_controller.dart';
 import 'package:running_track/features/home/data/home_repository.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
 import 'package:running_track/features/home/presentation/home_controller.dart';
+import 'package:running_track/features/performance/data/performance_repository.dart';
+import 'package:running_track/features/performance/domain/performance_models.dart';
+import 'package:running_track/features/performance/presentation/performance_controller.dart';
+import 'package:running_track/features/plan/data/plan_repository.dart';
+import 'package:running_track/features/plan/domain/plan_models.dart';
+import 'package:running_track/features/plan/presentation/plan_controller.dart';
+import 'package:running_track/features/profile/data/profile_repository.dart';
+import 'package:running_track/features/profile/domain/profile_models.dart';
+import 'package:running_track/features/profile/presentation/profile_controller.dart';
 
 class _FakeTokenStorage implements TokenStorage {
   @override
@@ -99,6 +108,52 @@ class _TestHomeController extends HomeController {
   }
 }
 
+class _TestPlanController extends PlanController {
+  _TestPlanController({required super.repository}) : super(autoLoad: false) {
+    state = const PlanState(
+      plan: CurrentPlanData(appMode: 'free'),
+      isInitialLoading: false,
+    );
+  }
+}
+
+class _TestPerformanceController extends PerformanceController {
+  _TestPerformanceController({required super.repository})
+      : super(autoLoad: false) {
+    state = const PerformanceState(
+      overview: PerformanceOverview(
+        range: '3m',
+        startDate: '2026-09-01',
+        endDate: '2026-12-07',
+        current: PmcCurrentSummary(
+          ctl: 42.5,
+          atl: 44.0,
+          tsb: -1.5,
+          formStatus: 'optimal',
+          formLabel: 'Optimal',
+        ),
+      ),
+      personalBests: [],
+      isInitialLoading: false,
+    );
+  }
+}
+
+class _TestProfileController extends ProfileController {
+  _TestProfileController({required super.repository}) : super(autoLoad: false) {
+    state = const ProfileState(
+      settings: ProfileSettingsModel(
+        userId: 'u1',
+        zoneModel: 'hr_zones',
+        lthr: 170,
+        thresholdPaceSec: 300,
+      ),
+      integrationStatus: IntegrationStatusModel(connected: true),
+      isInitialLoading: false,
+    );
+  }
+}
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -135,6 +190,21 @@ void main() {
               repository: HomeRepository(dio: dio, database: db),
             ),
           ),
+          planControllerProvider.overrideWith(
+            (ref) => _TestPlanController(
+              repository: PlanRepository(dio: dio, database: db),
+            ),
+          ),
+          performanceControllerProvider.overrideWith(
+            (ref) => _TestPerformanceController(
+              repository: PerformanceRepository(dio: dio, database: db),
+            ),
+          ),
+          profileControllerProvider.overrideWith(
+            (ref) => _TestProfileController(
+              repository: ProfileRepository(dio: dio, database: db),
+            ),
+          ),
         ],
         child: const RunningTrackApp(),
       ),
@@ -149,14 +219,16 @@ void main() {
 
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    expect(find.text('Wizard Training Block'), findsOneWidget);
+    expect(find.text('TARGET MINGGUAN · MODE FREE'), findsOneWidget);
+    expect(find.text('Tambah event'), findsOneWidget);
 
     await tester.tap(find.text('Performa'));
     await tester.pumpAndSettle();
-    expect(find.text('Kurva CTL / ATL / TSB & Rekor PB'), findsOneWidget);
+    expect(find.text('KURVA KEBUGARAN (CTL / ATL / TSB)'), findsOneWidget);
 
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
-    expect(find.text('Tema Gelap (Dark-First)'), findsOneWidget);
+    expect(find.text('KONEKSI & SINKRONISASI'), findsOneWidget);
+    expect(find.text('Zona & Ambang Dasar'), findsOneWidget);
   });
 }

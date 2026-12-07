@@ -141,11 +141,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Beranda'), findsOneWidget);
+    expect(find.text('Beranda'), findsNWidgets(2));
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('Performa'), findsOneWidget);
     expect(find.text('Profil'), findsOneWidget);
-    expect(find.text('Running Track'), findsOneWidget);
+    expect(find.text('SARAN HARI INI'), findsOneWidget);
 
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();

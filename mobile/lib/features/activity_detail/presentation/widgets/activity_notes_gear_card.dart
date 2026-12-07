@@ -18,11 +18,17 @@ class ActivityNotesGearCard extends StatelessWidget {
   final bool saving;
   final Future<void> Function(String? notes, List<String> gearIds) onSave;
 
-  Future<void> _openEditor(BuildContext context) async {
+  static Future<void> openEditor(
+    BuildContext context, {
+    required ActivityDetail detail,
+    required List<GearOption> availableGears,
+    required Future<void> Function(String? notes, List<String> gearIds) onSave,
+  }) async {
     final notesController = TextEditingController(text: detail.notes ?? '');
     final selectedGearIds = detail.gears.map((g) => g.id).toSet();
 
-    final result = await showModalBottomSheet<({String? notes, List<String> gearIds})>(
+    final result =
+        await showModalBottomSheet<({String? notes, List<String> gearIds})>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -56,7 +62,8 @@ class ActivityNotesGearCard extends StatelessWidget {
                       maxLength: 2000,
                       decoration: const InputDecoration(
                         labelText: 'Catatan Sesi',
-                        hintText: 'Bagaimana rasa kaki, cuaca, atau rute hari ini?',
+                        hintText:
+                            'Bagaimana rasa kaki, cuaca, atau rute hari ini?',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -142,11 +149,18 @@ class ActivityNotesGearCard extends StatelessWidget {
                 const Expanded(
                   child: Text(
                     'Catatan & Gear',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: saving ? null : () => _openEditor(context),
+                  onPressed: saving
+                      ? null
+                      : () => openEditor(
+                            context,
+                            detail: detail,
+                            availableGears: availableGears,
+                            onSave: onSave,
+                          ),
                   icon: saving
                       ? const SizedBox(
                           width: 14,

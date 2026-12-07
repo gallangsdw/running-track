@@ -138,9 +138,140 @@ class PlannedSessionSummary {
   }
 }
 
+class NextPlannedSession {
+  const NextPlannedSession({
+    required this.id,
+    required this.scheduledDate,
+    required this.title,
+    required this.sessionType,
+    this.targetDistanceM,
+    this.targetDurationSec,
+  });
+
+  final String id;
+  final String scheduledDate;
+  final String title;
+  final String sessionType;
+  final int? targetDistanceM;
+  final int? targetDurationSec;
+
+  factory NextPlannedSession.fromJson(Map<String, dynamic> json) {
+    return NextPlannedSession(
+      id: (json['id'] as String?) ?? '',
+      scheduledDate: (json['scheduledDate'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Sesi Berikutnya',
+      sessionType: (json['sessionType'] as String?) ?? 'easy',
+      targetDistanceM: (json['targetDistanceM'] as num?)?.round(),
+      targetDurationSec: (json['targetDurationSec'] as num?)?.round(),
+    );
+  }
+}
+
+class HrZoneBoundary {
+  const HrZoneBoundary({
+    required this.zone,
+    required this.label,
+    required this.minHr,
+    this.maxHr,
+  });
+
+  final String zone;
+  final String label;
+  final int minHr;
+  final int? maxHr;
+
+  factory HrZoneBoundary.fromJson(Map<String, dynamic> json) {
+    return HrZoneBoundary(
+      zone: (json['zone'] as String?)?.toLowerCase() ?? '',
+      label: (json['label'] as String?) ?? '',
+      minHr: (json['minHr'] as num?)?.round() ?? 0,
+      maxHr: (json['maxHr'] as num?)?.round(),
+    );
+  }
+}
+
+class PaceZoneBoundary {
+  const PaceZoneBoundary({
+    required this.zone,
+    required this.label,
+    this.minPaceSecPerKm,
+    this.maxPaceSecPerKm,
+  });
+
+  final String zone;
+  final String label;
+  final double? minPaceSecPerKm;
+  final double? maxPaceSecPerKm;
+
+  factory PaceZoneBoundary.fromJson(Map<String, dynamic> json) {
+    return PaceZoneBoundary(
+      zone: (json['zone'] as String?)?.toLowerCase() ?? '',
+      label: (json['label'] as String?) ?? '',
+      minPaceSecPerKm: (json['minPaceSecPerKm'] as num?)?.toDouble(),
+      maxPaceSecPerKm: (json['maxPaceSecPerKm'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class ZoneBoundaries {
+  const ZoneBoundaries({
+    required this.model,
+    this.hrMethod,
+    this.lthr,
+    this.thresholdPaceSec,
+    required this.hrZones,
+    required this.paceZones,
+  });
+
+  final String model;
+  final String? hrMethod;
+  final int? lthr;
+  final int? thresholdPaceSec;
+  final List<HrZoneBoundary> hrZones;
+  final List<PaceZoneBoundary> paceZones;
+
+  HrZoneBoundary? hrZoneFor(String key) {
+    final target = key.toLowerCase();
+    for (final z in hrZones) {
+      if (z.zone.toLowerCase() == target) return z;
+    }
+    return null;
+  }
+
+  PaceZoneBoundary? paceZoneFor(String key) {
+    final target = key.toLowerCase();
+    for (final z in paceZones) {
+      if (z.zone.toLowerCase() == target) return z;
+    }
+    return null;
+  }
+
+  factory ZoneBoundaries.fromJson(Map<String, dynamic> json) {
+    final rawHrZones = json['hrZones'] as List<dynamic>? ?? const [];
+    final rawPaceZones = json['paceZones'] as List<dynamic>? ?? const [];
+
+    return ZoneBoundaries(
+      model: (json['model'] as String?) ?? 'threshold_pace',
+      hrMethod: json['hrMethod'] as String?,
+      lthr: (json['lthr'] as num?)?.round(),
+      thresholdPaceSec: (json['thresholdPaceSec'] as num?)?.round(),
+      hrZones: rawHrZones
+          .whereType<Map<String, dynamic>>()
+          .map(HrZoneBoundary.fromJson)
+          .toList(),
+      paceZones: rawPaceZones
+          .whereType<Map<String, dynamic>>()
+          .map(PaceZoneBoundary.fromJson)
+          .toList(),
+    );
+  }
+}
+
 class ActivityDetail {
   const ActivityDetail({
     required this.id,
+    this.title,
+    this.runTypeLabel,
     required this.startedAt,
     required this.distanceM,
     required this.elapsedSec,
@@ -158,10 +289,12 @@ class ActivityDetail {
     this.hrDriftPct,
     this.efficiencyFactor,
     this.zoneSeconds,
+    this.zoneBoundaries,
     this.impactAnalysis,
     required this.isEstimated,
     this.matchStatus,
     this.plannedSession,
+    this.nextPlannedSession,
     this.notes,
     required this.pbBadges,
     required this.laps,
@@ -169,6 +302,8 @@ class ActivityDetail {
   });
 
   final String id;
+  final String? title;
+  final String? runTypeLabel;
   final DateTime startedAt;
   final int distanceM;
   final int elapsedSec;
@@ -186,25 +321,39 @@ class ActivityDetail {
   final double? hrDriftPct;
   final double? efficiencyFactor;
   final ZoneSeconds? zoneSeconds;
+  final ZoneBoundaries? zoneBoundaries;
   final ImpactAnalysis? impactAnalysis;
   final bool isEstimated;
   final String? matchStatus;
   final PlannedSessionSummary? plannedSession;
+  final NextPlannedSession? nextPlannedSession;
   final String? notes;
   final List<String> pbBadges;
   final List<ActivityLap> laps;
   final List<GearOption> gears;
 
+  String get displayRunType {
+    final rt = runTypeLabel?.trim();
+    if (rt != null && rt.isNotEmpty) return rt;
+    final t = title?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    return 'Lari';
+  }
+
   factory ActivityDetail.fromJson(Map<String, dynamic> json) {
     final rawZones = json['zoneSeconds'] as Map<String, dynamic>?;
+    final rawBoundaries = json['zoneBoundaries'] as Map<String, dynamic>?;
     final rawImpact = json['impactAnalysis'] as Map<String, dynamic>?;
     final rawPlanned = json['plannedSession'] as Map<String, dynamic>?;
+    final rawNextPlanned = json['nextPlannedSession'] as Map<String, dynamic>?;
     final rawPbs = json['pbBadges'] as List<dynamic>? ?? const [];
     final rawLaps = json['laps'] as List<dynamic>? ?? const [];
     final rawGears = json['gears'] as List<dynamic>? ?? const [];
 
     return ActivityDetail(
       id: json['id'] as String,
+      title: json['title'] as String?,
+      runTypeLabel: json['runTypeLabel'] as String?,
       startedAt: DateTime.parse(json['startedAt'].toString()),
       distanceM: (json['distanceM'] as num?)?.round() ?? 0,
       elapsedSec: (json['elapsedSec'] as num?)?.round() ?? 0,
@@ -223,12 +372,18 @@ class ActivityDetail {
       hrDriftPct: (json['hrDriftPct'] as num?)?.toDouble(),
       efficiencyFactor: (json['efficiencyFactor'] as num?)?.toDouble(),
       zoneSeconds: rawZones != null ? ZoneSeconds.fromJson(rawZones) : null,
+      zoneBoundaries: rawBoundaries != null
+          ? ZoneBoundaries.fromJson(rawBoundaries)
+          : null,
       impactAnalysis:
           rawImpact != null ? ImpactAnalysis.fromJson(rawImpact) : null,
       isEstimated: json['isEstimated'] == true,
       matchStatus: json['matchStatus'] as String?,
       plannedSession:
           rawPlanned != null ? PlannedSessionSummary.fromJson(rawPlanned) : null,
+      nextPlannedSession: rawNextPlanned != null
+          ? NextPlannedSession.fromJson(rawNextPlanned)
+          : null,
       notes: json['notes'] as String?,
       pbBadges: rawPbs.map((e) => e.toString()).toList(),
       laps: rawLaps

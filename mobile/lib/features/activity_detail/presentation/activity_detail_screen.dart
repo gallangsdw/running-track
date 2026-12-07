@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -49,7 +50,6 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
   Future<void> _loadData() async {
     final repo = ref.read(activityDetailRepositoryProvider);
 
-    // 1. Baca cache Drift terlebih dahulu untuk render instan.
     final cachedResults = await Future.wait([
       repo.loadCachedDetail(widget.activityId),
       repo.loadCachedStream(widget.activityId),
@@ -66,7 +66,6 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       });
     }
 
-    // 2. Refresh detail + stream mobile (LTTB ~450 titik) + daftar gear.
     try {
       final detailFuture = repo.fetchDetail(widget.activityId);
       final streamFuture = repo.fetchMobileStream(widget.activityId);
@@ -129,9 +128,26 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          detail != null ? formatDateShort(detail.startedAt) : 'Detail Lari',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          detail != null
+              ? '${formatDateShort(detail.startedAt)} · ${detail.displayRunType}'
+              : 'Detail Lari',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
+        actions: [
+          if (detail != null)
+            IconButton(
+              tooltip: 'Catatan & Gear',
+              onPressed: _savingEdit
+                  ? null
+                  : () => ActivityNotesGearCard.openEditor(
+                        context,
+                        detail: detail,
+                        availableGears: _availableGears,
+                        onSave: _saveNotesAndGears,
+                      ),
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
+        ],
       ),
       body: _loading && detail == null
           ? const Center(child: CircularProgressIndicator())
@@ -160,28 +176,20 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                   color: t.accent,
                   onRefresh: _loadData,
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
                     children: [
                       if (detail != null) ...[
-                        _HeaderSummaryCard(detail: detail),
+                        // 1. Ringkasan 3 Kolom (Jarak · Pace · Dampak)
+                        _TopSummaryRow(detail: detail),
                         const SizedBox(height: 12),
-                        if (detail.impactAnalysis != null) ...[
-                          _ImpactSummaryCard(detail: detail),
-                          const SizedBox(height: 12),
-                        ],
+
+                        // 2. Strip 4 Metrik Sekunder (Waktu · HR rata/maks · Elevasi · Cadence)
+                        _SecondaryMetricsStrip(detail: detail),
+                        const SizedBox(height: 12),
                       ],
+
+                      // 3. Peta Rute tersinkron scrubber
                       if (_stream != null) ...[
-                        ActivityInteractiveChart(
-                          stream: _stream!,
-                          activeIndex: _activeIndex,
-                          targetPaceMinSec:
-                              detail?.plannedSession?.targetPaceMinSec,
-                          targetPaceMaxSec:
-                              detail?.plannedSession?.targetPaceMaxSec,
-                          driftAnnotation:
-                              detail?.impactAnalysis?.driftAnnotation,
-                        ),
-                        const SizedBox(height: 12),
                         ActivityRouteMap(
                           stream: _stream!,
                           activeIndex: _activeIndex,
@@ -189,18 +197,66 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
+
+                      // 4. Kartu Dampak (di bawah peta)
+                      if (detail != null && detail.impactAnalysis != null) ...[
+                        _ImpactSummaryCard(detail: detail),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 5. 3 Panel Grafik Terpisah
+                      if (_stream != null) ...[
+                        _SectionLabel('GRAFIK'),
+                        const SizedBox(height: 8),
+                        ActivityInteractiveChart(
+                          stream: _stream!,
+                          activeIndex: _activeIndex,
+                          activityTitle: detail != null
+                              ? '${formatDateShort(detail.startedAt)} · ${detail.displayRunType}'
+                              : null,
+                          avgPaceSec: detail?.avgPaceSec,
+                          avgHr: detail?.avgHr,
+                          maxHr: detail?.maxHr,
+                          elevGainM: detail?.elevGainM,
+                          hrDriftPct: detail?.hrDriftPct,
+                          targetPaceMinSec:
+                              detail?.plannedSession?.targetPaceMinSec,
+                          targetPaceMaxSec:
+                              detail?.plannedSession?.targetPaceMaxSec,
+                          driftAnnotation:
+                              detail?.impactAnalysis?.driftAnnotation,
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
                       if (detail != null) ...[
+                        // 6. Distribusi Zona (Bar 1 Baris)
+                        _SectionLabel('DISTRIBUSI ZONA'),
+                        const SizedBox(height: 8),
                         ZoneDistributionCard(
                           zoneSeconds: detail.zoneSeconds,
                           isEstimated: detail.isEstimated,
+                          zoneBoundaries: detail.zoneBoundaries,
+                          onConfigureZones: () =>
+                              context.push('/onboarding/zones'),
                         ),
+
+                        // 7. Tabel Lap / Split (5 lap pertama + lipat sisanya)
                         if (detail.laps.isNotEmpty) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 18),
+                          _SectionLabel('LAP / SPLIT'),
+                          const SizedBox(height: 8),
                           LapTableCard(laps: detail.laps),
                         ],
-                        const SizedBox(height: 12),
+
+                        // 8. Akordeon Detail teknis & Penjelasan
+                        const SizedBox(height: 18),
+                        _SectionLabel('DETAIL TEKNIS & PENJELASAN'),
+                        const SizedBox(height: 8),
                         TechnicalDetailsSection(detail: detail),
-                        const SizedBox(height: 12),
+
+                        // 9. Catatan & Gear
+                        const SizedBox(height: 14),
                         ActivityNotesGearCard(
                           detail: detail,
                           availableGears: _availableGears,
@@ -215,136 +271,214 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
   }
 }
 
-class _HeaderSummaryCard extends StatelessWidget {
-  const _HeaderSummaryCard({required this.detail});
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Text(
+      text,
+      style: TextStyle(
+        color: t.muted,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.7,
+      ),
+    );
+  }
+}
+
+class _TopSummaryRow extends StatelessWidget {
+  const _TopSummaryRow({required this.detail});
 
   final ActivityDetail detail;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final impact = detail.impactAnalysis;
+    final levelColor = impact != null
+        ? t.impactLevelColor(impact.level)
+        : t.muted;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 4,
+            child: _TopCol(
+              value: formatDistanceKm(detail.distanceM, decimals: 1),
+              label: 'Jarak',
+              valueStyle: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 4,
+            child: _TopCol(
+              value: formatPace(detail.avgPaceSec),
+              label: 'Pace',
+              valueStyle: TextStyle(
+                color: t.pace,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: _TopCol(
+              value: impact?.shortLevelLabel ?? '—',
+              label: 'Dampak',
+              valueStyle: TextStyle(
+                color: levelColor,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopCol extends StatelessWidget {
+  const _TopCol({
+    required this.value,
+    required this.label,
+    required this.valueStyle,
+  });
+
+  final String value;
+  final String label;
+  final TextStyle valueStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.tabularNums(valueStyle),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            color: t.muted,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SecondaryMetricsStrip extends StatelessWidget {
+  const _SecondaryMetricsStrip({required this.detail});
+
+  final ActivityDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final hrText = detail.avgHr != null
+        ? (detail.maxHr != null
+            ? '${detail.avgHr} / ${detail.maxHr}'
+            : '${detail.avgHr}')
+        : '—';
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    formatDateFull(detail.startedAt),
-                    style: TextStyle(
-                      color: t.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (detail.isEstimated)
-                  _PillBadge(label: 'Perkiraan', color: t.warning),
-                ...detail.pbBadges.map(
-                  (pb) => Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: _PillBadge(
-                      label: 'PB ${pb.toUpperCase()}',
-                      color: t.accent,
-                    ),
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _StripItem(
+                value: formatDurationClock(detail.movingSec),
+                label: 'Waktu',
+              ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Jarak',
-                        style: TextStyle(
-                          color: t.muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatDistanceKm(detail.distanceM),
-                        style: AppTheme.tabularNums(
-                          const TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w800,
-                            height: 1.05,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Pace',
-                        style: TextStyle(
-                          color: t.muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatPace(detail.avgPaceSec),
-                        style: AppTheme.tabularNums(
-                          TextStyle(
-                            color: t.pace,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _StripItem(
+                value: hrText,
+                label: 'HR rata / maks',
+                valueColor: detail.avgHr != null ? t.hr : t.muted,
+              ),
             ),
-            const SizedBox(height: 14),
-            Divider(color: t.line, height: 1),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniInfo(
-                    label: 'Durasi Gerak',
-                    value: formatDuration(detail.movingSec),
-                  ),
-                ),
-                if (detail.avgHr != null)
-                  Expanded(
-                    child: _MiniInfo(
-                      label: 'Avg HR',
-                      value: '${detail.avgHr} bpm',
-                      color: t.hr,
-                    ),
-                  ),
-                Expanded(
-                  child: _MiniInfo(
-                    label: 'Elevasi',
-                    value: formatElevation(detail.elevGainM),
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _StripItem(
+                value: formatElevation(detail.elevGainM),
+                label: 'Elevasi',
+              ),
+            ),
+            Expanded(
+              child: _StripItem(
+                value: detail.avgCadence != null ? '${detail.avgCadence}' : '—',
+                label: 'Cadence',
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _StripItem extends StatelessWidget {
+  const _StripItem({
+    required this.value,
+    required this.label,
+    this.valueColor,
+  });
+
+  final String value;
+  final String label;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.tabularNums(
+            TextStyle(
+              color: valueColor ?? t.text,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: t.muted,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -359,66 +493,95 @@ class _ImpactSummaryCard extends StatelessWidget {
     final t = context.tokens;
     final impact = detail.impactAnalysis!;
     final levelColor = t.impactLevelColor(impact.level);
+    final nextSession = detail.nextPlannedSession;
 
-    return Card(
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border(left: BorderSide(color: levelColor, width: 4)),
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: levelColor.withValues(alpha: 0.7),
+          width: 1.4,
         ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _PillBadge(label: impact.levelLabel, color: levelColor),
-                const SizedBox(width: 8),
-                _PillBadge(label: impact.verdictLabel, color: t.text),
-                const Spacer(),
-                ActionChip(
-                  onPressed: () => showWhyImpactSheet(context, impact: impact),
-                  avatar: Icon(
-                    Icons.help_outline_rounded,
-                    size: 16,
-                    color: t.accent,
-                  ),
-                  label: Text(
-                    'Kenapa?',
-                    style: TextStyle(
-                      color: t.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  backgroundColor: t.accent.withValues(alpha: 0.12),
-                  side: BorderSide(color: t.accent.withValues(alpha: 0.4)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              impact.headline,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              impact.summary,
-              style: TextStyle(color: t.muted, fontSize: 13.5, height: 1.45),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Estimasi waktu pulih: ${formatRecoveryHours(impact.recoveryHours)}',
-              style: AppTheme.tabularNums(
-                TextStyle(
-                  color: t.text,
-                  fontSize: 12.5,
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'DAMPAK',
+                style: TextStyle(
+                  color: t.muted,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: 0.7,
                 ),
+              ),
+              const Spacer(),
+              _PillBadge(label: impact.verdictLabel, color: t.pace),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Beban ${impact.shortLevelLabel.toLowerCase()} · Pulih ${formatRecoveryHours(impact.recoveryHours)}',
+            style: AppTheme.tabularNums(
+              const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            impact.summary,
+            style: TextStyle(color: t.muted, fontSize: 13.5, height: 1.45),
+          ),
+          if (nextSession != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Besok: ${nextSession.title}',
+              style: TextStyle(
+                color: t.text,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
-        ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                onPressed: () => showWhyImpactSheet(context, impact: impact),
+                label: Text(
+                  'Kenapa?',
+                  style: TextStyle(
+                    color: t.accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                backgroundColor: t.accent.withValues(alpha: 0.14),
+                side: BorderSide(color: t.accent.withValues(alpha: 0.5)),
+              ),
+              ActionChip(
+                onPressed: () => context.push('/onboarding/zones'),
+                label: Text(
+                  'Atur zona',
+                  style: TextStyle(
+                    color: t.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                backgroundColor: t.surface2,
+                side: BorderSide(color: t.line),
+              ),
+              if (detail.isEstimated)
+                _PillBadge(label: 'Perkiraan', color: t.warning),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -433,11 +596,11 @@ class _PillBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Text(
         label,
@@ -447,47 +610,6 @@ class _PillBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
-    );
-  }
-}
-
-class _MiniInfo extends StatelessWidget {
-  const _MiniInfo({
-    required this.label,
-    required this.value,
-    this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: t.muted,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: AppTheme.tabularNums(
-            TextStyle(
-              color: color ?? t.text,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

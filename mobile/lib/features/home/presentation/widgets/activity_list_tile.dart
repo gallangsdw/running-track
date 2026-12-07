@@ -17,119 +17,109 @@ class ActivityListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final impact = activity.impactAnalysis;
-    final levelColor = impact != null
-        ? t.impactLevelColor(impact.level)
-        : t.muted;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Row(
             children: [
-              Container(
-                width: 4,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: levelColor,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          formatDateShort(activity.startedAt),
-                          style: TextStyle(
-                            color: t.muted,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (activity.isEstimated) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '· Perkiraan',
-                            style: TextStyle(
-                              color: t.warning,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                        if (activity.pbBadges.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '· PB ${activity.pbBadges.first.toUpperCase()}',
-                            style: TextStyle(
-                              color: t.accent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      formatDateShort(activity.startedAt).toUpperCase(),
+                      style: TextStyle(
+                        color: t.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
                     ),
                     const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Text(
-                          formatDistanceKm(activity.distanceM),
-                          style: AppTheme.tabularNums(
-                            const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          formatPace(activity.avgPaceSec),
-                          style: AppTheme.tabularNums(
-                            TextStyle(
-                              color: t.pace,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          formatDuration(activity.movingSec),
-                          style: AppTheme.tabularNums(
-                            TextStyle(
-                              color: t.muted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      activity.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    if (activity.matchStatus == 'extra' || activity.isEstimated) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          if (activity.matchStatus == 'extra')
+                            _TinyChip(label: 'Tambahan', color: t.muted),
+                          if (activity.isEstimated)
+                            _TinyChip(label: 'Perkiraan', color: t.warning),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
-              if (impact != null) ...[
-                Text(
-                  impact.levelLabel,
-                  style: TextStyle(
-                    color: levelColor,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatDistanceKm(activity.distanceM, decimals: 1),
+                    style: AppTheme.tabularNums(
+                      const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              Icon(Icons.chevron_right_rounded, color: t.muted, size: 20),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatPace(activity.avgPaceSec),
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: t.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TinyChip extends StatelessWidget {
+  const _TinyChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: t.surface2,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

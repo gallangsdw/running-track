@@ -236,6 +236,9 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         ZoneDistributionCard(
                           zoneSeconds: detail.zoneSeconds,
                           isEstimated: detail.isEstimated,
+                          zoneBoundaries: detail.zoneBoundaries,
+                          onConfigureZones: () =>
+                              context.push('/onboarding/zones'),
                         ),
 
                         // 7. Tabel Lap / Split (5 lap pertama + lipat sisanya)

@@ -130,6 +130,82 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     }
   }
 
+  Future<void> _confirmAndCancelPlan() async {
+    final t = context.tokens;
+    final messenger = ScaffoldMessenger.of(context);
+    var deleting = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: !deleting,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text(
+                'Hapus rencana latihan?',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              content: const Text(
+                'Jadwal latihan mendatang pada block ini akan dihentikan (termasuk mengakhiri Mode Jeda bila aktif) dan aplikasi akan kembali ke Mode Free. Riwayat aktivitas lari yang sudah tercatat tidak akan dihapus.',
+                style: TextStyle(fontSize: 13.5, height: 1.4),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      deleting ? null : () => Navigator.of(ctx).pop(null),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: t.hr,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: deleting
+                      ? null
+                      : () async {
+                          setDialogState(() => deleting = true);
+                          final ok = await ref
+                              .read(planControllerProvider.notifier)
+                              .cancelCurrentPlan();
+                          if (!ctx.mounted) return;
+                          Navigator.of(ctx).pop(ok);
+                        },
+                  child: deleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Hapus Plan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (!mounted || confirmed == null) return;
+    if (confirmed) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Rencana latihan dihapus. Kembali ke Mode Free.'),
+        ),
+      );
+    } else {
+      final err = ref.read(planControllerProvider).errorMessage;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Gagal menghapus rencana latihan.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -137,6 +213,11 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     final homeState = ref.watch(homeControllerProvider);
     final plan = planState.plan;
     final homeSummary = homeState.summary;
+    final canCancelPlan = plan != null &&
+        (plan.activeBlock != null ||
+            plan.appMode == 'training' ||
+            plan.appMode == 'recovery' ||
+            plan.appMode == 'jeda');
 
     return Scaffold(
       appBar: AppBar(
@@ -167,6 +248,37 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
             onPressed: () => context.push('/plan/races'),
             icon: const Icon(Icons.emoji_events_outlined),
           ),
+          if (canCancelPlan)
+            PopupMenuButton<String>(
+              tooltip: 'Opsi Plan',
+              onSelected: (value) {
+                if (value == 'cancel_plan') {
+                  _confirmAndCancelPlan();
+                }
+              },
+              itemBuilder: (ctx) => [
+                PopupMenuItem<String>(
+                  value: 'cancel_plan',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.delete_outline_rounded, color: t.hr, size: 18),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Batalkan / Hapus Plan',
+                          style: TextStyle(
+                            color: t.hr,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: RefreshIndicator(

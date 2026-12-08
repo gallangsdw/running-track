@@ -9,6 +9,7 @@ import '../../home/presentation/home_controller.dart';
 import '../data/plan_repository.dart';
 import '../domain/plan_models.dart';
 import 'plan_controller.dart';
+import 'widgets/plan_preview_kanban_board.dart';
 
 class BlockWizardScreen extends ConsumerStatefulWidget {
   const BlockWizardScreen({super.key});
@@ -848,67 +849,31 @@ class _BlockWizardScreenState extends ConsumerState<BlockWizardScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PREVIEW MINGGU PERTAMA',
-                  style: TextStyle(
-                    color: t.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ...preview.firstWeekPreview.map((s) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 82,
-                          child: Text(
-                            formatShortYmdDate(s.scheduledDate),
-                            style: TextStyle(
-                              color: t.muted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            s.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                        if (s.targetDistanceM != null)
-                          Text(
-                            formatDistanceKm(s.targetDistanceM, decimals: 1),
-                            style: AppTheme.tabularNums(
-                              TextStyle(
-                                color: t.pace,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Text(
+              'KALENDER KANBAN PROGRAM',
+              style: TextStyle(
+                color: t.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
             ),
-          ),
+            const Spacer(),
+            Text(
+              'Geser ke samping →',
+              style: TextStyle(
+                color: t.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 10),
+        PlanPreviewKanbanBoard(preview: preview),
         const SizedBox(height: 18),
         Row(
           children: [

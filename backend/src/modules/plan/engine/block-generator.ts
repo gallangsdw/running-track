@@ -64,33 +64,50 @@ interface DanielsPaces {
 function resolveVdotAndPaces(input: GenerateTrainingBlockInput): {
   vdot: number;
   paces: DanielsPaces;
+  fitnessGapWarning: string | null;
 } {
-  let vdot = input.vdot ?? null;
-  if (
-    vdot === null &&
-    input.targetTimeSec &&
-    input.targetTimeSec > 0 &&
-    input.eventDistanceM > 0
-  ) {
-    vdot = calculateVdotFromRace(input.eventDistanceM, input.targetTimeSec);
-  }
-  if (vdot === null) {
-    const tPace = input.thresholdPaceSec ?? DEFAULT_THRESHOLD_PACE_SEC;
-    // Estimasi VDOT dari 10K equivalent (threshold ~88% VO2max, ~1 jam)
-    const approx10kTimeSec = Math.round(tPace * 10 * 0.98);
+  const hasTargetTime = Boolean(
+    input.targetTimeSec && input.targetTimeSec > 0 && input.eventDistanceM > 0,
+  );
+
+  const profileVdot =
+    input.vdot !== null && input.vdot !== undefined
+      ? input.vdot
+      : input.thresholdPaceSec && input.thresholdPaceSec > 0
+        ? calculateVdotFromRace(
+            10_000,
+            Math.round(input.thresholdPaceSec * 10 * 0.98),
+          )
+        : null;
+
+  let vdot: number;
+  let fitnessGapWarning: string | null = null;
+
+  if (hasTargetTime) {
+    vdot = calculateVdotFromRace(input.eventDistanceM, input.targetTimeSec!);
+    if (profileVdot !== null && vdot - profileVdot > 3) {
+      fitnessGapWarning = `Target race (VDOT ${vdot.toFixed(1)}) cukup ambisius dibanding estimasi fitness profil saat ini (VDOT ${profileVdot.toFixed(1)}). Pace latihan disesuaikan ke target race; pantau rasa lelah dan sesuaikan jika terlalu berat.`;
+    }
+  } else if (profileVdot !== null) {
+    vdot = profileVdot;
+  } else {
+    const approx10kTimeSec = Math.round(DEFAULT_THRESHOLD_PACE_SEC * 10 * 0.98);
     vdot = calculateVdotFromRace(10_000, approx10kTimeSec);
   }
 
   const toPaceSec = (pctVo2: number): number =>
-    Math.round(1000 / velocityAtVdotIntensityMps(vdot!, pctVo2));
+    Math.round(1000 / velocityAtVdotIntensityMps(vdot, pctVo2));
 
   return {
     vdot,
+    fitnessGapWarning,
     paces: {
       easyMin: toPaceSec(0.72),
       easyMax: toPaceSec(0.62),
       marathon: toPaceSec(0.8),
-      threshold: input.thresholdPaceSec ?? toPaceSec(0.88),
+      threshold: hasTargetTime
+        ? toPaceSec(0.88)
+        : (input.thresholdPaceSec ?? toPaceSec(0.88)),
       interval: toPaceSec(0.98),
       repetition: toPaceSec(1.05),
     },
@@ -283,6 +300,7 @@ function buildSessionDetails(
   lthr: number,
   hrMax: number,
   eventName: string,
+  targetTimeSec?: number | null,
 ): Omit<GeneratedPlannedSession, 'scheduledDate' | 'phase' | 'sessionType'> {
   const estimateDuration = (distM: number, paceSec: number): number =>
     Math.max(600, Math.round((distM / 1000) * paceSec));
@@ -306,13 +324,21 @@ function buildSessionDetails(
   }
 
   if (sessionType === 'race') {
-    const durSec = estimateDuration(distanceM, paces.marathon);
+    const hasGoal = Boolean(targetTimeSec && targetTimeSec > 0 && distanceM > 0);
+    const goalPaceSec = hasGoal
+      ? Math.round(targetTimeSec! / (distanceM / 1000))
+      : null;
+    const durSec = hasGoal
+      ? Math.round(targetTimeSec!)
+      : estimateDuration(distanceM, paces.marathon);
     return {
       title: `Race Day: ${eventName}`,
       targetDistanceM: Math.round(distanceM),
       targetDurationSec: durSec,
-      targetPaceMinSec: paces.threshold,
-      targetPaceMaxSec: paces.marathon,
+      targetPaceMinSec: goalPaceSec
+        ? Math.max(120, goalPaceSec - 5)
+        : paces.threshold,
+      targetPaceMaxSec: goalPaceSec ? goalPaceSec + 5 : paces.marathon,
       targetHrMin: Math.round(lthr * 0.92),
       targetHrMax: Math.round(hrMax * 0.97),
       targetLoad: estimateLoad(durSec, 1.05),
@@ -472,15 +498,42 @@ function buildSessionDetails(
   };
 }
 
+function buildCalendarWeekBuckets(
+  startDate: string,
+  eventDate: string,
+): string[][] {
+  const buckets: string[][] = [];
+  let cursor = startDate;
+
+  while (cursor <= eventDate) {
+    const dow = getDayOfWeekUtc(cursor); // 0=Sun..6=Sat
+    const daysUntilSunday = (7 - dow) % 7;
+    const weekDates: string[] = [];
+    for (let d = 0; d <= daysUntilSunday; d++) {
+      const dateStr = addDaysUtc(cursor, d);
+      if (dateStr <= eventDate) {
+        weekDates.push(dateStr);
+      }
+    }
+    if (weekDates.length === 0) break;
+    buckets.push(weekDates);
+    cursor = addDaysUtc(weekDates[weekDates.length - 1], 1);
+  }
+
+  return buckets;
+}
+
 export function generateTrainingBlock(
   input: GenerateTrainingBlockInput,
 ): GeneratedTrainingBlock {
-  const totalDays = Math.max(7, diffDaysUtc(input.startDate, input.eventDate) + 1);
-  const totalWeeks = Math.max(1, Math.ceil(totalDays / 7));
+  const weekBuckets = buildCalendarWeekBuckets(input.startDate, input.eventDate);
+  const totalWeeks = Math.max(1, weekBuckets.length);
   const trainingDays = Math.min(7, Math.max(3, Math.round(input.trainingDaysPerWeek)));
   const initialKm = Math.max(10, input.initialWeeklyVolumeKm);
 
-  // Norwegian Safety Guard (TRD §5.1)
+  const { vdot, paces, fitnessGapWarning } = resolveVdotAndPaces(input);
+
+  // Norwegian Safety Guard (TRD §5.1) + Fitness Gap Warning (informatif)
   const riskWarnings: string[] = [];
   let requiresRiskConfirmation = false;
   if (input.methodology === 'norwegian') {
@@ -497,8 +550,10 @@ export function generateTrainingBlock(
       );
     }
   }
+  if (fitnessGapWarning) {
+    riskWarnings.push(fitnessGapWarning);
+  }
 
-  const { vdot, paces } = resolveVdotAndPaces(input);
   const lthr = input.lthr ?? DEFAULT_LTHR;
   const hrMax = input.hrMax ?? DEFAULT_HR_MAX;
   const weekPhases = computePhaseSchedule(totalWeeks);
@@ -509,16 +564,9 @@ export function generateTrainingBlock(
   let prevBuildVolumeKm = initialKm;
   let prevWeekWasQualityEnd = false;
 
-  for (let w = 0; w < totalWeeks; w++) {
-    const weekStart = addDaysUtc(input.startDate, w * 7);
-    const weekDates: string[] = [];
-    for (let d = 0; d < 7; d++) {
-      const dateStr = addDaysUtc(weekStart, d);
-      if (dateStr <= input.eventDate) {
-        weekDates.push(dateStr);
-      }
-    }
-    if (weekDates.length === 0) break;
+  for (let w = 0; w < weekBuckets.length; w++) {
+    const weekDates = weekBuckets[w];
+    const weekStart = weekDates[0];
 
     const phase = weekPhases[w];
     const isLastWeek = w === totalWeeks - 1;
@@ -547,21 +595,53 @@ export function generateTrainingBlock(
 
     targetWeekKm = Math.round(targetWeekKm * 10) / 10;
 
+    const effectiveTrainingDays =
+      w === 0 && weekDates.length < 7
+        ? weekDates.length <= 4
+          ? Math.max(1, Math.min(trainingDays, Math.round((trainingDays * weekDates.length) / 7)))
+          : Math.min(trainingDays, weekDates.length)
+        : Math.min(trainingDays, weekDates.length);
+
     const qualityQueue = isDeload
       ? (['long'] as SessionType[])
-      : getMethodologyQualityTypes(input.methodology, phase, trainingDays);
+      : getMethodologyQualityTypes(input.methodology, phase, effectiveTrainingDays);
 
     const assigned = assignWeekSessionTypes(
       weekDates,
-      trainingDays,
+      effectiveTrainingDays,
       input.longRunDayOfWeek,
       qualityQueue,
       prevWeekWasQualityEnd,
       input.eventDate,
     );
 
-    const activeRunSlots = assigned.filter((a) => a.type !== 'rest');
     const weekDistanceM = targetWeekKm * 1000;
+    const hasRace = assigned.some((s) => s.type === 'race');
+
+    // Pada race week dengan budget ringan, pangkas kelebihan sesi easy agar tidak membengkak
+    if (hasRace && weekDistanceM <= input.eventDistanceM + 6000) {
+      let nonRaceCount = assigned.filter(
+        (s) => s.type !== 'rest' && s.type !== 'race',
+      ).length;
+      if (nonRaceCount > 2) {
+        // Pangkas dari belakang (kecuali sehari sebelum race jika perlu, atau easy terlebih dahulu)
+        for (let i = assigned.length - 1; i >= 0 && nonRaceCount > 2; i--) {
+          if (assigned[i].type === 'easy') {
+            assigned[i].type = 'rest';
+            nonRaceCount--;
+          }
+        }
+        for (let i = assigned.length - 1; i >= 0 && nonRaceCount > 2; i--) {
+          if (assigned[i].type !== 'rest' && assigned[i].type !== 'race') {
+            assigned[i].type = 'rest';
+            nonRaceCount--;
+          }
+        }
+      }
+    }
+
+    const activeRunSlots = assigned.filter((a) => a.type !== 'rest');
+    const nonRaceSlots = activeRunSlots.filter((s) => s.type !== 'race');
 
     // Alokasikan jarak proporsional per tipe sesi
     const weights = activeRunSlots.map((slot) => {
@@ -571,12 +651,16 @@ export function generateTrainingBlock(
       return 0.85;
     });
     const totalWeight = weights.reduce<number>((s, v) => s + v, 0);
-    const hasRace = activeRunSlots.some((s) => s.type === 'race');
+    const minNonRaceDistM = hasRace ? 2000 : 3000;
     const nonRaceBudgetM = hasRace
-      ? Math.max(0, weekDistanceM - input.eventDistanceM)
+      ? Math.max(
+          nonRaceSlots.length * minNonRaceDistM,
+          weekDistanceM - input.eventDistanceM,
+        )
       : weekDistanceM;
 
     let runIdx = 0;
+    let actualWeekDistanceM = 0;
     for (const slot of assigned) {
       let sessionDistM = 0;
       if (slot.type === 'race') {
@@ -585,11 +669,15 @@ export function generateTrainingBlock(
         const wVal = weights[runIdx] ?? 1;
         sessionDistM =
           totalWeight > 0 ? (nonRaceBudgetM * wVal) / totalWeight : 5000;
-        sessionDistM = Math.max(3000, Math.round(sessionDistM / 100) * 100);
+        sessionDistM = Math.max(
+          minNonRaceDistM,
+          Math.round(sessionDistM / 100) * 100,
+        );
       }
       if (slot.type !== 'rest') {
         runIdx++;
       }
+      actualWeekDistanceM += sessionDistM;
 
       const details = buildSessionDetails(
         slot.type,
@@ -600,6 +688,7 @@ export function generateTrainingBlock(
         lthr,
         hrMax,
         input.eventName,
+        input.targetTimeSec,
       );
 
       sessions.push({
@@ -618,7 +707,7 @@ export function generateTrainingBlock(
       startDate: weekStart,
       phase,
       isDeload,
-      plannedDistanceKm: targetWeekKm,
+      plannedDistanceKm: Math.round((actualWeekDistanceM / 1000) * 10) / 10,
       sessionCount: activeRunSlots.length,
     });
   }

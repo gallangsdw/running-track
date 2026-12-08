@@ -70,7 +70,10 @@ export class PlanService {
     }
   }
 
-  private async estimateInitialWeeklyVolumeKm(userId: string): Promise<number> {
+  private async estimateInitialWeeklyVolumeKm(
+    userId: string,
+    eventDistanceM?: number,
+  ): Promise<number> {
     const db = this.databaseService.db;
     const since = new Date(Date.now() - 28 * 86_400_000);
     const recent = await db
@@ -78,9 +81,16 @@ export class PlanService {
       .from(activities)
       .where(and(eq(activities.userId, userId), gte(activities.startedAt, since)));
 
-    if (recent.length === 0) return 20;
+    const minByEventKm =
+      eventDistanceM && eventDistanceM >= 21_000
+        ? 25
+        : eventDistanceM && eventDistanceM >= 10_000
+          ? 18
+          : 12;
+
+    if (recent.length === 0) return Math.max(20, minByEventKm);
     const totalKm = recent.reduce((s, a) => s + a.distanceM, 0) / 1000;
-    return Math.max(10, Math.round((totalKm / 4) * 10) / 10);
+    return Math.max(minByEventKm, Math.round((totalKm / 4) * 10) / 10);
   }
 
   private async buildBlockGenerationInput(
@@ -119,7 +129,7 @@ export class PlanService {
         .limit(1),
       dto.initialWeeklyVolumeKm !== undefined
         ? Promise.resolve(dto.initialWeeklyVolumeKm)
-        : this.estimateInitialWeeklyVolumeKm(userId),
+        : this.estimateInitialWeeklyVolumeKm(userId, dto.eventDistanceM),
     ]);
 
     const settings = settingsRows[0];

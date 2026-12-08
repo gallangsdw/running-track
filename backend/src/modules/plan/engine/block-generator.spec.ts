@@ -168,4 +168,112 @@ describe('Plan Engine — block-generator', () => {
     expect(hMinus1).toBeDefined();
     expect(isQualitySessionType(hMinus1!.sessionType)).toBe(false);
   });
+
+  it('prioritizes targetTimeSec for threshold & race paces and adds fitness gap warning without blocking', () => {
+    const block = generateTrainingBlock({
+      eventName: 'Target 10K',
+      eventDistanceM: 10_000,
+      startDate: '2026-12-08',
+      eventDate: '2027-01-31',
+      targetTimeSec: 4200, // 1:10:00 -> 7:00/km
+      methodology: 'threshold',
+      trainingDaysPerWeek: 4,
+      longRunDayOfWeek: 0,
+      initialWeeklyVolumeKm: 18,
+      currentCtl: 20,
+      thresholdPaceSec: 540, // 9:00/km profil jauh lebih lambat dari target (>3 VDOT gap)
+      lthr: 168,
+      hrMax: 190,
+      vdot: null,
+    });
+
+    expect(block.requiresRiskConfirmation).toBe(false);
+    expect(block.riskWarnings.length).toBeGreaterThan(0);
+
+    const thresholdSession = block.sessions.find(
+      (s) => s.sessionType === 'threshold',
+    );
+    expect(thresholdSession).toBeDefined();
+    // Target 10K 7:00/km -> Threshold pace harus lebih cepat dari 7:30/km profil (sekitar 6:45-6:55/km)
+    expect(thresholdSession!.targetPaceMinSec!).toBeLessThan(430);
+    expect(thresholdSession!.targetPaceMaxSec!).toBeLessThan(435);
+
+    const raceSession = block.sessions.find((s) => s.sessionType === 'race');
+    expect(raceSession).toBeDefined();
+    expect(raceSession!.targetDurationSec).toBe(4200);
+    expect(raceSession!.targetPaceMinSec).toBe(415);
+    expect(raceSession!.targetPaceMaxSec).toBe(425);
+  });
+
+  it('keeps race week mileage below peak week and matches weeklySummary to actual session distances', () => {
+    for (const initialVol of [10, 18]) {
+      const block = generateTrainingBlock({
+        eventName: '10K Low Vol',
+        eventDistanceM: 10_000,
+        startDate: '2026-12-08',
+        eventDate: '2027-01-31',
+        targetTimeSec: 4200,
+        methodology: 'threshold',
+        trainingDaysPerWeek: 4,
+        longRunDayOfWeek: 0,
+        initialWeeklyVolumeKm: initialVol,
+        currentCtl: 20,
+      });
+
+      const peakWeek = block.weeklySummary.find((w) => w.phase === 'peak');
+      const raceWeek = block.weeklySummary[block.weeklySummary.length - 1];
+      expect(peakWeek).toBeDefined();
+      expect(raceWeek.plannedDistanceKm).toBeLessThanOrEqual(
+        Math.max(peakWeek!.plannedDistanceKm, 14),
+      );
+      expect(raceWeek.sessionCount).toBeLessThanOrEqual(3); // maks 2 non-race + 1 race
+
+      // Verifikasi plannedDistanceKm selalu cocok dengan sum(targetDistanceM) sesi di minggu tersebut
+      for (let i = 0; i < block.weeklySummary.length; i++) {
+        const w = block.weeklySummary[i];
+        const nextStart = block.weeklySummary[i + 1]?.startDate ?? '2027-02-01';
+        const weekSessions = block.sessions.filter(
+          (s) =>
+            s.phase !== 'recovery' &&
+            s.scheduledDate >= w.startDate &&
+            s.scheduledDate < nextStart,
+        );
+        const sumKm =
+          Math.round(
+            (weekSessions.reduce((acc, s) => acc + (s.targetDistanceM ?? 0), 0) /
+              1000) *
+              10,
+          ) / 10;
+        expect(w.plannedDistanceKm).toBe(sumKm);
+      }
+    }
+  });
+
+  it('aligns weeks to Monday-Sunday calendar boundaries for Tuesday startDate and Sunday eventDate', () => {
+    const block = generateTrainingBlock({
+      eventName: 'Target 10K',
+      eventDistanceM: 10_000,
+      startDate: '2026-12-08', // Selasa
+      eventDate: '2027-01-31', // Minggu
+      targetTimeSec: 4200,
+      methodology: 'threshold',
+      trainingDaysPerWeek: 4,
+      longRunDayOfWeek: 0,
+      initialWeeklyVolumeKm: 18,
+      currentCtl: 20,
+    });
+
+    expect(block.weeklySummary).toHaveLength(8);
+    expect(block.weeklySummary[0].startDate).toBe('2026-12-08');
+    expect(block.weeklySummary[1].startDate).toBe('2026-12-14'); // Senin
+    expect(block.weeklySummary[7].startDate).toBe('2027-01-25'); // Senin Race Week (25-31 Jan)
+
+    const raceWeekSessions = block.sessions.filter(
+      (s) =>
+        s.phase !== 'recovery' &&
+        s.scheduledDate >= '2027-01-25' &&
+        s.scheduledDate <= '2027-01-31',
+    );
+    expect(raceWeekSessions).toHaveLength(7);
+  });
 });

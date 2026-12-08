@@ -402,6 +402,15 @@ Saat aktivitas `Run` baru tersimpan pada tanggal $D$:
   4. **Fallback Kosong:** Jika tidak ada satu pun input di atas, kembalikan `estimatedFinishSec = null` (UI menyembunyikan teks estimasi finish).
 - **Pembulatan Tampilan:** Untuk jarak event $\ge 10000\text{ m}$, bulatkan ke kelipatan `60` detik terdekat (format UI `J:MM`, mis. `1:55`); untuk jarak $< 10000\text{ m}$, bulatkan ke kelipatan `5` detik terdekat.
 
+### 5.5 Pembatalan Plan (Soft-Cancel → Mode `Free`)
+- **Pendekatan Transaksional (Soft-Cancel):** Ketika pengguna mengonfirmasi penghapusan/pembatalan plan lewat `DELETE /api/v1/plan/current`, jalankan satu transaksi database:
+  1. Cari `training_blocks` milik user dengan `status IN ('active', 'recovery')`. Jika tidak ditemukan, kembalikan `404 Not Found`.
+  2. Ubah `training_blocks.status` menjadi `'cancelled'` (tanpa melakukan hard-delete pada `training_blocks`, `planned_sessions`, maupun `plan_revisions`).
+  3. Tutup seluruh baris `pause_periods` aktif (`ended_at IS NULL`) milik user yang terkait dengan `block_id` tersebut (atau jeda aktif saat block dibatalkan) dengan `ended_at = NOW()`.
+  4. **Aktivitas Historis Tertaut:** Biarkan `activities.planned_session_id` dan `activities.match_status` tetap utuh agar judul serta label sesi historis pada riwayat lari masa lalu tidak berubah/hilang.
+  5. Perubahan status ke `'cancelled'` otomatis membebaskan `partial unique index` (`status IN ('active', 'recovery')`), sehingga pengguna dapat langsung memulai block baru kapan saja.
+- **Visibilitas Riwayat Race (`GET /api/v1/plan/races`):** Query `GET /plan/races` wajib memfilter keluar block dengan `status = 'cancelled'` (`ne(trainingBlocks.status, 'cancelled')`) sehingga plan yang dibatalkan pengguna tidak muncul di daftar Riwayat Race.
+
 ---
 
 ## 6. Skema Database PostgreSQL & Object Storage
@@ -483,7 +492,7 @@ Seluruh endpoint menghasilkan dokumentasi OpenAPI 3.1 di `/api/docs` untuk codeg
 | **Webhooks** | `POST /webhooks/intervals` | Penerima webhook real-time dari Intervals.icu (validasi secret header). |
 | **Beranda (Aggregated)** | `GET /home/summary` | **1-shot payload** untuk mobile: `app_mode`, 4 tile status (`recovery_hours`, `readiness`, `training_load`, `sleep_score`), tile lebar mode aktif (termasuk `dailySuggestion` + `weeklyTargetDistanceM` pada Free, serta progres minggu/event + `estimatedFinishSec` + `pendingMissedSession` pada Training), `latestActivitySplits[]`, dan 10 aktivitas terbaru (`title`, `runTypeLabel`) + status sync. |
 | **Activities** | `GET /activities`, `GET /activities/:id`, `GET /activities/:id/streams?resolution=mobile\|full`, `PATCH /activities/:id` (catatan, judul & gear) | Daftar terpaginasi (`title`, `runTypeLabel`), detail metrik + `impact_analysis` + `nextPlannedSession` + `zoneBoundaries` + laps, stream LTTB (~450 titik) untuk mobile atau gzip penuh untuk Web Fase 2. |
-| **Plan & Blocks** | `GET /plan/current`, `POST /plan/blocks/preview`, `POST /plan/blocks`, `GET /plan/sessions/:id`, `PATCH /plan/sessions/:id`, `POST /plan/sessions/:id/resolve-missed`, `POST /plan/revisions/:id/undo`, `POST /plan/pause`, `POST /plan/pause/end`, `GET /plan/races` | Wizard Block preview & create, kalender & detail sesi, respon *"skip atau belum tercatat?"*, auto-shift & Undo, Mode Jeda, riwayat race. |
+| **Plan & Blocks** | `GET /plan/current`, `DELETE /plan/current`, `POST /plan/blocks/preview`, `POST /plan/blocks`, `GET /plan/sessions/:id`, `PATCH /plan/sessions/:id`, `POST /plan/sessions/:id/resolve-missed`, `POST /plan/revisions/:id/undo`, `POST /plan/pause`, `POST /plan/pause/end`, `GET /plan/races` | Wizard Block preview & create, batalkan/hapus plan aktif (soft-cancel → `Free`), kalender & detail sesi, respon *"skip atau belum tercatat?"*, auto-shift & Undo, Mode Jeda, riwayat race (`status != 'cancelled'`). |
 | **Performance** | `GET /performance/overview?range=4w\|3m\|6m\|1y`, `GET /performance/pbs` | Data seri `CTL/ATL/TSB`, volume mingguan, distribusi intensitas zona, grafik `EF` (*Pace pada HR sama*), dan rekor PB. |
 | **Profile, Zones & Gear** | `GET /profile/settings`, `PATCH /profile/settings`, `GET /gears`, `POST /gears`, `PATCH /gears/:id`, `DELETE /gears/:id`, `GET /account/export`, `DELETE /account` | Pengaturan Zone Model, threshold & `weeklyTargetDistanceM` (memicu recalculation job), CRUD sepatu & pakaian, ekspor data penuh & hapus akun. |
 
@@ -528,6 +537,9 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
      }
      ```
    - **Kompatibilitas & Aturan Klien `zoneBoundaries`:** Tidak mengubah `zoneSeconds` yang sudah ada; mobile membaca `zoneBoundaries` secara defensif (nullable). Jika `isEstimated === false && zoneBoundaries.model === 'hr_zones'`, tampilkan rentang `hrZones` (`bpm`); jika `isEstimated === true` atau model berbasis pace, tampilkan rentang `paceZones` (`/km`). `zoneBoundaries` merepresentasikan konfigurasi ambang pelari saat ini (konsisten dengan cara `intensityFactor` dihitung di `getActivityDetail`).
+4. **`DELETE /api/v1/plan/current` & `GET /api/v1/plan/races`:**
+   - `DELETE /api/v1/plan/current`: membatalkan block `active`/`recovery` via soft-cancel (§5.5) dan menutup jeda aktif. Respon `200 OK`: `{ "mode": "free", "cancelledBlockId": "<uuid>", "closedPauseCount": 0 }`; mengembalikan `404 Not Found` apabila user tidak memiliki block `active` / `recovery`.
+   - `GET /api/v1/plan/races`: hanya mengembalikan block dengan `status != 'cancelled'` (block yang dibatalkan disembunyikan dari Riwayat Race).
 
 ---
 
@@ -538,6 +550,7 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 - **Offline-First & Delta Sync Strategy:**
   - Setiap halaman membaca dari **Drift SQLite** terlebih dahulu (tampilan instan `< 300 ms`), sementara `SyncController` memanggil `GET /home/summary` dan delta `activities?updated_after=...` secara senyap saat `AppLifecycleState.resumed` atau saat pengguna menarik layar (*pull-to-refresh*).
   - Aksi penulisan (menandai skip/shift, tambah gear, edit catatan) disimpan optimistik atau antre di tabel lokal jika offline.
+  - Khusus aksi **Hapus / Batalkan Plan** (`DELETE /api/v1/plan/current`): setelah respon `200 OK`, aplikasi langsung me-refresh `GET /home/summary` dan `GET /plan/current`, membersihkan cache `pendingMissedSession` lokal, lalu merender state Mode `Free` di Tab `Beranda` dan Tab `Plan`.
 - **Design Tokens dari [style_tile.html](file:///Users/gallangsadewa/Documents/anti%20gravity%20project/running%20track/style_tile.html):**
   - **Tipografi:** `Plus Jakarta Sans` (weight 400–800) dengan `FontFeature.tabularFigures()` wajib pada seluruh angka metrik.
   - **Token Warna Utama:**

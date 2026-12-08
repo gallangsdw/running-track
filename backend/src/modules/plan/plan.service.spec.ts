@@ -1,5 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
+import { pausePeriods, trainingBlocks } from '../../database/schema';
 import { PlanService, toWibDateString } from './plan.service';
 
 describe('PlanService', () => {
@@ -178,5 +180,168 @@ describe('PlanService', () => {
     await expect(
       service.resolveMissedSession('u1', completedSession.id, 'shift'),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('soft-cancels active block into mode free without modifying linked activities', async () => {
+    const select = vi.fn().mockReturnValue({
+      from: () => ({
+        where: () => ({
+          limit: vi
+            .fn()
+            .mockResolvedValue([{ id: 'block-active', status: 'active' }]),
+        }),
+      }),
+    });
+
+    const updatedTables: unknown[] = [];
+    const setPayloads: Array<Record<string, unknown>> = [];
+    let updateStep = 0;
+
+    const update = vi.fn().mockImplementation((table: unknown) => {
+      updatedTables.push(table);
+      return {
+        set: (payload: Record<string, unknown>) => {
+          setPayloads.push(payload);
+          updateStep += 1;
+          if (updateStep === 1) {
+            return {
+              where: vi.fn().mockResolvedValue(undefined),
+            };
+          }
+          return {
+            where: () => ({
+              returning: vi.fn().mockResolvedValue([]),
+            }),
+          };
+        },
+      };
+    });
+
+    const del = vi.fn();
+    const tx = { select, update, delete: del };
+    const transaction = vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+      cb(tx),
+    );
+
+    const service = new PlanService(
+      { db: { transaction } } as never,
+      { resolveAppMode: vi.fn() } as never,
+    );
+
+    const result = await service.cancelCurrentPlan('u1');
+
+    expect(result).toEqual({
+      mode: 'free',
+      cancelledBlockId: 'block-active',
+      closedPauseCount: 0,
+    });
+    expect(updatedTables).toEqual([trainingBlocks, pausePeriods]);
+    expect(setPayloads[0]).toEqual({ status: 'cancelled' });
+    expect(setPayloads[1].endedAt).toBeInstanceOf(Date);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('cancels recovery block and closes active pause periods', async () => {
+    const select = vi.fn().mockReturnValue({
+      from: () => ({
+        where: () => ({
+          limit: vi
+            .fn()
+            .mockResolvedValue([
+              { id: 'block-recovery', status: 'recovery' },
+            ]),
+        }),
+      }),
+    });
+
+    const setPayloads: Array<Record<string, unknown>> = [];
+    let updateStep = 0;
+
+    const update = vi.fn().mockImplementation(() => ({
+      set: (payload: Record<string, unknown>) => {
+        setPayloads.push(payload);
+        updateStep += 1;
+        if (updateStep === 1) {
+          return {
+            where: vi.fn().mockResolvedValue(undefined),
+          };
+        }
+        return {
+          where: () => ({
+            returning: vi.fn().mockResolvedValue([{ id: 'pause-open-1' }]),
+          }),
+        };
+      },
+    }));
+
+    const tx = { select, update };
+    const transaction = vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+      cb(tx),
+    );
+
+    const service = new PlanService(
+      { db: { transaction } } as never,
+      { resolveAppMode: vi.fn() } as never,
+    );
+
+    const result = await service.cancelCurrentPlan('u1');
+
+    expect(result).toEqual({
+      mode: 'free',
+      cancelledBlockId: 'block-recovery',
+      closedPauseCount: 1,
+    });
+    expect(setPayloads[0]).toEqual({ status: 'cancelled' });
+    expect(setPayloads[1].endedAt).toBeInstanceOf(Date);
+  });
+
+  it('throws NotFoundException on cancelCurrentPlan when no active or recovery block exists', async () => {
+    const select = vi.fn().mockReturnValue({
+      from: () => ({
+        where: () => ({
+          limit: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
+    const update = vi.fn();
+
+    const tx = { select, update };
+    const transaction = vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+      cb(tx),
+    );
+
+    const service = new PlanService(
+      { db: { transaction } } as never,
+      { resolveAppMode: vi.fn() } as never,
+    );
+
+    await expect(service.cancelCurrentPlan('u1')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('excludes cancelled training blocks when listing races', async () => {
+    const capturedWheres: unknown[] = [];
+    const orderBy = vi.fn().mockResolvedValue([]);
+    const where = vi.fn().mockImplementation((cond: unknown) => {
+      capturedWheres.push(cond);
+      return { orderBy };
+    });
+    const select = vi.fn().mockReturnValue({
+      from: () => ({ where }),
+    });
+
+    const service = new PlanService(
+      { db: { select } } as never,
+      { resolveAppMode: vi.fn() } as never,
+    );
+
+    const res = await service.listRaces('u1');
+    expect(res).toEqual({ items: [] });
+
+    const compiled = new PgDialect().sqlToQuery(capturedWheres[0] as never);
+    expect(compiled.sql).toContain('<>');
+    expect(compiled.params).toContain('cancelled');
   });
 });

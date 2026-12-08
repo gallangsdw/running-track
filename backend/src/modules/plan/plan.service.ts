@@ -354,6 +354,53 @@ export class PlanService {
     };
   }
 
+  async cancelCurrentPlan(userId: string) {
+    const db = this.databaseService.db;
+
+    return db.transaction(async (tx) => {
+      const [activeBlock] = await tx
+        .select({ id: trainingBlocks.id, status: trainingBlocks.status })
+        .from(trainingBlocks)
+        .where(
+          and(
+            eq(trainingBlocks.userId, userId),
+            inArray(trainingBlocks.status, ['active', 'recovery']),
+          ),
+        )
+        .limit(1);
+
+      if (!activeBlock) {
+        throw new NotFoundException(
+          'Tidak ada training block aktif untuk dibatalkan.',
+        );
+      }
+
+      // Soft-cancel block without touching planned_sessions, plan_revisions, or linked activities.
+      await tx
+        .update(trainingBlocks)
+        .set({ status: 'cancelled' })
+        .where(eq(trainingBlocks.id, activeBlock.id));
+
+      // Close any open pause periods so resolveAppMode(userId) returns 'free'.
+      const closedPauses = await tx
+        .update(pausePeriods)
+        .set({ endedAt: new Date() })
+        .where(
+          and(
+            eq(pausePeriods.userId, userId),
+            isNull(pausePeriods.endedAt),
+          ),
+        )
+        .returning({ id: pausePeriods.id });
+
+      return {
+        mode: 'free' as const,
+        cancelledBlockId: activeBlock.id,
+        closedPauseCount: closedPauses.length,
+      };
+    });
+  }
+
   async getSessionDetail(userId: string, sessionId: string) {
     this.assertUuid(sessionId, 'ID sesi');
     const db = this.databaseService.db;
@@ -777,7 +824,12 @@ export class PlanService {
     const blocks = await db
       .select()
       .from(trainingBlocks)
-      .where(eq(trainingBlocks.userId, userId))
+      .where(
+        and(
+          eq(trainingBlocks.userId, userId),
+          ne(trainingBlocks.status, 'cancelled'),
+        ),
+      )
       .orderBy(desc(trainingBlocks.eventDate));
 
     if (blocks.length === 0) {

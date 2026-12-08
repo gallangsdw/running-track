@@ -145,14 +145,16 @@ stateDiagram-v2
   Free --> Training: Selesai Wizard Block
   Training --> Recovery: Tanggal Event Race Tercapai atau Selesai
   Recovery --> Free: Masa Recovery Selesai - default 7 hari - atau Dilewati Manual
+  Training --> Free: Hapus atau Batalkan Plan
+  Recovery --> Free: Hapus atau Batalkan Plan
   Free --> Jeda: Aktifkan Mode Jeda - cedera, sakit, atau sibuk
   Training --> Jeda: Aktifkan Mode Jeda
-  Jeda --> Free: Akhiri Jeda atau lanjutkan block
+  Jeda --> Free: Akhiri Jeda, lanjutkan block, atau Hapus Plan
 ```
 
 | Mode | Pemicu Masuk | Perilaku UI Utama |
 |---|---|---|
-| **Free** | Default setelah onboarding, atau setelah fase `Recovery` selesai. | `Beranda`: Tile lebar menampilkan tren volume/beban mingguan. `Plan`: Ajakan memulai block baru (`Wizard Block`) + riwayat race. `Performa`: Tren umum & PB. |
+| **Free** | Default setelah onboarding, setelah fase `Recovery` selesai, atau setelah pengguna menghapus/membatalkan plan aktif. | `Beranda`: Tile lebar menampilkan tren volume/beban mingguan. `Plan`: Ajakan memulai block baru (`Wizard Block`) + riwayat race. `Performa`: Tren umum & PB. |
 | **Training** | Pengguna menyelesaikan `Wizard Block` (menetapkan event, tanggal, target, & metodologi). | `Beranda`: Tile lebar menampilkan hitung mundur event, nama fase (`Base`/`Build`/`Peak`/`Taper`), dan sesi berikutnya (+ saran pakaian & aksi `Lihat sesi`). `Plan`: Kalender aktif, progres fase, sesi terencana, prompt hari kosong, & kontrol auto-shift/Jeda. |
 | **Recovery** | Otomatis saat tanggal race pada `Training Block` berakhir (atau ditandai selesai oleh pengguna). | Masa pemulihan pasca-race (default 7 hari, intensitas dibatasi ke Easy/Rest). Tile lebar menyoroti pemulihan & status race selesai sebelum otomatis kembali ke `Free`. |
 | **Jeda** | Dipicu manual melalui sheet Mode Jeda (memilih alasan: `Cedera`, `Sakit`, `Sibuk` dan estimasi durasi). | Target harian dibekukan tanpa penalti *missed session*; tidak ada prompt *"skip atau belum tercatat?"*; aktivitas lari yang tetap masuk dicatat sebagai `Tambahan`. |
@@ -249,10 +251,17 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
   - Jika hari latihan terlewat hingga hari berikutnya tanpa aktivitas, sistem menampilkan prompt `"Skip atau belum tercatat?"` (pilihan: *Skip sesi*, *Geser jadwal*, atau *Belum sinkron / Abaikan*).
   - Pergeseran jadwal (auto-shift) **langsung diterapkan** agar tidak bentrok dengan aturan keamanan (tidak menumpuk 2 sesi intensitas tinggi berurutan) dan **wajib menyediakan tombol `Batalkan (Undo)`** untuk mengembalikan jadwal sebelum pergeseran.
 - **FR-04.5 Mode Jeda & Riwayat Race:** Sheet Mode Jeda untuk membekukan plan sementara (alasan + durasi), serta daftar riwayat race beserta hasil & progres menuju race berikutnya.
+- **FR-04.6 Hapus / Batalkan Plan (Kembali ke Mode `Free`):**
+  - Pengguna dapat menghapus/membatalkan Training Block yang sedang berjalan (berlaku pada Mode `Training`, `Recovery`, maupun `Jeda`) melalui menu pengaturan/overflow (`⋮`) pada header Tab `Plan`.
+  - Wajib menampilkan **dialog konfirmasi eksplisit** (judul mis. *"Hapus rencana latihan?"*, tombol aksi destruktif merah + tombol `Batal`) yang menjelaskan bahwa jadwal latihan mendatang dihentikan dan mode aplikasi kembali ke `Free`, sedangkan **seluruh aktivitas lari yang sudah tercatat di riwayat tetap aman dan tidak terhapus**.
+  - Menggunakan pendekatan **soft-cancel**: aktivitas lari masa lalu yang sempat tertaut (`linked`) ke sesi pada plan tersebut tetap mempertahankan judul & label sesi historisnya; block yang dibatalkan **disembunyikan** dari daftar `Riwayat Race`.
+  - Jika pembatalan dilakukan saat **Mode Jeda**, periode jeda aktif otomatis berakhir agar aplikasi langsung beralih ke Mode `Free`.
 
 **Acceptance Criteria `FR-04`:**
 - Memilih metodologi `Norwegian` saat volume mingguan pengguna < ambang aman memunculkan peringatan eksplisit yang harus dikonfirmasi sebelum lanjut.
 - Setiap kali auto-shift terjadi, menekan `Batalkan` mengembalikan tanggal seluruh sesi ke kondisi tepat sebelum pergeseran.
+- Setelah konfirmasi penghapusan plan, `Beranda` dan `Plan` langsung menampilkan Mode `Free` (`dailySuggestion` + target mingguan di Beranda, CTA Wizard Block di Plan), tanpa menghapus riwayat aktivitas maupun mengubah label sesi historis yang sudah tertaut.
+- Jika plan dihapus saat Mode `Jeda`, periode jeda aktif otomatis ditutup, dan block yang dibatalkan tidak muncul pada daftar `Riwayat Race`.
 - Plan tidak pernah mencoba mengirim workout ke smartwatch Huawei.
 
 ---

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -12,6 +13,7 @@ import {
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -64,6 +66,21 @@ export class PlanController {
       to: to || undefined,
     });
     return this.planService.getCurrentPlan(user.userId, query);
+  }
+
+  @Delete('current')
+  @ApiOperation({
+    summary:
+      'Batalkan Training Block aktif/recovery secara soft-cancel dan kembali ke Mode Free',
+  })
+  @ApiOkResponse({
+    description: 'Training Block berhasil dibatalkan dan mode kembali ke Free',
+  })
+  @ApiNotFoundResponse({
+    description: 'Tidak ada training block aktif atau recovery untuk dibatalkan',
+  })
+  async cancelCurrentPlan(@CurrentUser() user: AuthenticatedUser) {
+    return this.planService.cancelCurrentPlan(user.userId);
   }
 
   @Post('blocks/preview')

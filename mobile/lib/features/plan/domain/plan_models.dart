@@ -347,6 +347,7 @@ class BlockPreviewData {
     this.phases = const [],
     this.weeklySummary = const [],
     this.firstWeekPreview = const [],
+    this.sessions = const [],
     required this.recoveryEndDate,
   });
 
@@ -357,16 +358,20 @@ class BlockPreviewData {
   final List<BlockPhaseSummary> phases;
   final List<WeeklyPlanSummary> weeklySummary;
   final List<PlannedSessionModel> firstWeekPreview;
+  final List<PlannedSessionModel> sessions;
   final String recoveryEndDate;
+
+  List<PlannedSessionModel> get allSessions =>
+      sessions.isNotEmpty ? sessions : firstWeekPreview;
 
   factory BlockPreviewData.fromJson(Map<String, dynamic> json) {
     final rawWarnings = json['riskWarnings'] as List<dynamic>? ?? const [];
     final rawPhases = json['phases'] as List<dynamic>? ?? const [];
     final rawWeekly = json['weeklySummary'] as List<dynamic>? ?? const [];
+    final rawSessions = json['sessions'] as List<dynamic>? ?? const [];
     final rawFirstWeek =
         json['firstWeekPreview'] as List<dynamic>? ??
-        json['sessions'] as List<dynamic>? ??
-        const [];
+        rawSessions;
 
     return BlockPreviewData(
       methodology: (json['methodology'] as String?) ?? 'threshold',
@@ -382,6 +387,10 @@ class BlockPreviewData {
           .map(WeeklyPlanSummary.fromJson)
           .toList(),
       firstWeekPreview: rawFirstWeek
+          .whereType<Map<String, dynamic>>()
+          .map(PlannedSessionModel.fromJson)
+          .toList(),
+      sessions: rawSessions
           .whereType<Map<String, dynamic>>()
           .map(PlannedSessionModel.fromJson)
           .toList(),

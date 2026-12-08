@@ -105,6 +105,10 @@ class PlanRepository {
     await dio.post<Map<String, dynamic>>('/plan/pause/end');
   }
 
+  Future<void> cancelCurrentPlan() async {
+    await dio.delete<Map<String, dynamic>>('/plan/current');
+  }
+
   Future<List<RaceHistoryItem>> loadCachedRaces() async {
     final raw = await database.getPayloadJson(_racesCacheKey);
     if (raw == null || raw.isEmpty) return const [];

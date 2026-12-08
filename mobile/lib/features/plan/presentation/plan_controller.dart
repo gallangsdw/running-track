@@ -195,6 +195,31 @@ class PlanController extends StateNotifier<PlanState> {
     }
   }
 
+  Future<bool> cancelCurrentPlan() async {
+    if (state.isMutating) return false;
+    state = state.copyWith(isMutating: true, clearError: true);
+    try {
+      await repository.cancelCurrentPlan();
+      final fresh = await repository.fetchCurrentPlan();
+      if (!mounted) return true;
+      state = state.copyWith(
+        plan: fresh,
+        isMutating: false,
+        isOffline: false,
+        clearError: true,
+      );
+      await onMutated?.call();
+      return true;
+    } catch (error) {
+      if (!mounted) return false;
+      state = state.copyWith(
+        isMutating: false,
+        errorMessage: extractApiErrorMessage(error),
+      );
+      return false;
+    }
+  }
+
   Future<bool> updateWeeklyTargetDistanceM(int? meters) async {
     if (state.isMutating) return false;
     state = state.copyWith(isMutating: true, clearError: true);

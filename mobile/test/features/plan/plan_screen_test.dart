@@ -35,6 +35,7 @@ class _StubPlanController extends PlanController {
 
   String? lastResolvedAction;
   bool undoCalled = false;
+  bool cancelCalled = false;
 
   @override
   Future<bool> resolveMissedSession(String sessionId, String action) async {
@@ -46,6 +47,35 @@ class _StubPlanController extends PlanController {
   Future<bool> undoLatestRevision() async {
     undoCalled = true;
     return true;
+  }
+
+  @override
+  Future<bool> cancelCurrentPlan() async {
+    cancelCalled = true;
+    state = state.copyWith(
+      plan: const CurrentPlanData(appMode: 'free'),
+      isMutating: false,
+    );
+    await onMutated?.call();
+    return true;
+  }
+}
+
+class _CancelFlowPlanRepository extends PlanRepository {
+  _CancelFlowPlanRepository({required super.dio, required super.database});
+
+  bool deleteCalled = false;
+
+  @override
+  Future<void> cancelCurrentPlan() async {
+    deleteCalled = true;
+  }
+
+  @override
+  Future<CurrentPlanData> fetchCurrentPlan({String? from, String? to}) async {
+    const freeData = CurrentPlanData(appMode: 'free');
+    await database.savePayloadJson('plan_current', '{"appMode":"free"}');
+    return freeData;
   }
 }
 
@@ -146,6 +176,7 @@ void main() {
     expect(find.text('Ubah target'), findsOneWidget);
     expect(find.text('Tambah event'), findsOneWidget);
     expect(find.text('Riwayat race'), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
   });
 
   testWidgets(
@@ -313,7 +344,193 @@ void main() {
     await tester.tap(find.text('Saya paham risikonya, lanjutkan'));
     await tester.pumpAndSettle();
 
-    expect(find.text('PREVIEW MINGGU PERTAMA'), findsOneWidget);
+    expect(find.text('KALENDER KANBAN PROGRAM'), findsOneWidget);
+    expect(find.text('Minggu 1'), findsOneWidget);
+    expect(find.text('Easy Aerobik'), findsOneWidget);
+    expect(find.text('8,0 km'), findsOneWidget);
     expect(find.text('Simpan & Aktifkan Program'), findsOneWidget);
   });
+
+  test('PlanController.cancelCurrentPlan memanggil DELETE /plan/current, memperbarui cache, dan memicu refresh Beranda',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _CancelFlowPlanRepository(dio: Dio(), database: db);
+    var homeRefreshed = false;
+
+    final controller = PlanController(
+      repository: repo,
+      autoLoad: false,
+      onMutated: () async {
+        homeRefreshed = true;
+      },
+    );
+
+    final ok = await controller.cancelCurrentPlan();
+    expect(ok, isTrue);
+    expect(repo.deleteCalled, isTrue);
+    expect(homeRefreshed, isTrue);
+    expect(controller.state.plan?.appMode, 'free');
+    expect(await db.getPayloadJson('plan_current'), '{"appMode":"free"}');
+  });
+
+  testWidgets(
+      'Menu overflow Batalkan / Hapus Plan menampilkan dialog konfirmasi dan bertransisi ke Mode Free',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final dio = Dio();
+
+    final homeController = _StubHomeController(
+      repository: HomeRepository(dio: dio, database: db),
+      summary: const HomeSummary(
+        appMode: 'training',
+        tiles: HomeTiles(
+          recoveryHours: 8,
+          readiness: HomeReadinessTile(statusLabel: 'Optimal'),
+          trainingLoad: HomeTrainingLoadTile(
+            todayLoad: 40,
+            atl: 48,
+            ctl: 45,
+            tsb: -3,
+          ),
+        ),
+        modeTile: HomeModeTile(
+          mode: 'training',
+          block: HomeModeBlockInfo(
+            id: 'b1',
+            eventName: 'Jakarta Half Marathon',
+            eventDistanceM: 21097,
+            eventDate: '2027-03-01',
+            methodology: 'threshold',
+            status: 'active',
+          ),
+          pendingMissedSession: PendingMissedSession(
+            id: 's0',
+            scheduledDate: '2026-12-06',
+            title: 'Easy Run',
+            sessionType: 'easy',
+          ),
+        ),
+        recentActivities: [],
+        syncStatus: HomeSyncStatus(intervalsConnected: true),
+      ),
+    );
+
+    final cancelAwarePlanController = _CancelAwarePlanController(
+      repository: PlanRepository(dio: dio, database: db),
+      onMutated: () async {
+        homeController.state = const HomeState(
+          summary: HomeSummary(
+            appMode: 'free',
+            tiles: HomeTiles(
+              recoveryHours: 8,
+              readiness: HomeReadinessTile(statusLabel: 'Optimal'),
+              trainingLoad: HomeTrainingLoadTile(
+                todayLoad: 40,
+                atl: 48,
+                ctl: 45,
+                tsb: -3,
+              ),
+            ),
+            modeTile: HomeModeTile(
+              mode: 'free',
+              weeklyDistanceM: 10000,
+              weeklyTargetDistanceM: 20000,
+              weeklyTargetSource: 'auto',
+            ),
+            recentActivities: [],
+            syncStatus: HomeSyncStatus(intervalsConnected: true),
+          ),
+          isInitialLoading: false,
+        );
+      },
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          homeControllerProvider.overrideWith((ref) => homeController),
+          planControllerProvider.overrideWith((ref) => cancelAwarePlanController),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const PlanScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Batalkan / Hapus Plan'), findsOneWidget);
+    await tester.tap(find.text('Batalkan / Hapus Plan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hapus rencana latihan?'), findsOneWidget);
+    expect(
+      find.textContaining('Riwayat aktivitas lari yang sudah tercatat tidak akan dihapus'),
+      findsOneWidget,
+    );
+    expect(find.text('Batal'), findsOneWidget);
+    expect(find.text('Hapus Plan'), findsOneWidget);
+
+    // Tekan Batal tidak memanggil cancel
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(cancelAwarePlanController.cancelCalled, isFalse);
+    expect(find.text('Jakarta Half Marathon'), findsOneWidget);
+
+    // Buka ulang dan konfirmasi Hapus Plan
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Batalkan / Hapus Plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus Plan'));
+    await tester.pumpAndSettle();
+
+    expect(cancelAwarePlanController.cancelCalled, isTrue);
+    expect(find.text('TARGET MINGGUAN · MODE FREE'), findsOneWidget);
+    expect(find.text('Tambah event'), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(homeController.state.summary?.appMode, 'free');
+    expect(homeController.state.summary?.modeTile.pendingMissedSession, isNull);
+  });
+}
+
+class _CancelAwarePlanController extends PlanController {
+  _CancelAwarePlanController({
+    required super.repository,
+    super.onMutated,
+  }) : super(autoLoad: false) {
+    state = const PlanState(
+      plan: CurrentPlanData(
+        appMode: 'training',
+        activeBlock: TrainingBlockModel(
+          id: 'b1',
+          eventName: 'Jakarta Half Marathon',
+          eventDistanceM: 21097,
+          eventDate: '2027-03-01',
+          methodology: 'threshold',
+          status: 'active',
+        ),
+      ),
+      isInitialLoading: false,
+    );
+  }
+
+  bool cancelCalled = false;
+
+  @override
+  Future<bool> cancelCurrentPlan() async {
+    cancelCalled = true;
+    state = state.copyWith(
+      plan: const CurrentPlanData(appMode: 'free'),
+      isMutating: false,
+    );
+    await onMutated?.call();
+    return true;
+  }
 }

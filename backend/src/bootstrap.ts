@@ -9,9 +9,34 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 export async function createApp(): Promise<NestFastifyApplication> {
+  const adapter = new FastifyAdapter();
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    adapter,
+  );
+
+  // Daftarkan parser bawaan lebih dulu agar app.init() tidak mendaftarkan ulang application/json,
+  // lalu ganti parser application/json agar mengizinkan body kosong (mis. dari Dio DELETE/POST tanpa body).
+  adapter.registerParserMiddleware(undefined, false);
+  const fastify = adapter.getInstance();
+  fastify.removeContentTypeParser('application/json');
+  fastify.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (_req, body, done) => {
+      const raw = typeof body === 'string' ? body.trim() : '';
+      if (!raw) {
+        done(null, undefined);
+        return;
+      }
+      try {
+        done(null, JSON.parse(raw));
+      } catch (error) {
+        const parseError = error as Error & { statusCode?: number };
+        parseError.statusCode = 400;
+        done(parseError, undefined);
+      }
+    },
   );
 
   await app.register(multipart, {

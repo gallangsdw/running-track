@@ -114,6 +114,7 @@ describe('WellnessService', () => {
         {
           date: todayStr,
           sleepScore: 85,
+          sleepSec: 27000,
           rhr: 50,
           dailyLoad: '70.00',
           ctl: '42.00',
@@ -143,6 +144,39 @@ describe('WellnessService', () => {
     expect(home.tiles.readiness.score).toBe(78);
     expect(home.tiles.sleepScore).toBe(85);
     expect(home.tiles.recoveryHours).toBeGreaterThan(20);
+    expect(home.tileDetails.recovery).toMatchObject({
+      latestActivityId: 'act-1',
+      latestActivityTitle: '10K',
+      latestLoad: 70,
+      z4PlusZ5Min: 5,
+      hrDriftPct: 2.5,
+      sleepModifierPct: 0,
+    });
+    expect(home.tileDetails.readiness).toMatchObject({
+      score: 78,
+      status: 'optimal',
+      tsb: -6,
+      sleepScore: 85,
+      rhrToday: 50,
+      rhrBaseline14d: 50,
+      rhrDelta: 0,
+      weightsUsed: { tsb: 40, sleep: 30, rhr: 30 },
+      redistributed: false,
+    });
+    expect(home.tileDetails.trainingLoad).toMatchObject({
+      todayLoad: 70,
+      atl: 48,
+      ctl: 42,
+      tsb: -6,
+      formStatus: 'optimal',
+    });
+    expect(home.tileDetails.sleep).toMatchObject({
+      score: 85,
+      sleepSec: 27000,
+      date: todayStr,
+      source: 'intervals_icu',
+      recoveryEffectLabel: 'Mempercepat pulih (-10%)',
+    });
     expect(home.latestActivitySplits).toHaveLength(2);
     expect(home.recentActivities).toHaveLength(1);
     expect(home.recentActivities[0].runTypeLabel).toBe('Easy');

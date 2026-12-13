@@ -27,47 +27,106 @@ Future<void> showZoneDistributionSheet(
 class _ZoneMeta {
   const _ZoneMeta({
     required this.key,
+    required this.code,
     required this.zoneNumber,
     required this.title,
     required this.description,
   });
 
   final String key;
+  final String code;
   final int zoneNumber;
   final String title;
   final String description;
 }
 
-const _zoneMetaList = [
+const _fiveZoneMetaList = [
   _ZoneMeta(
     key: 'z1',
+    code: 'Z1',
     zoneNumber: 1,
     title: 'Pemulihan',
     description: 'Pemulihan aktif, sirkulasi darah, & lari sangat santai.',
   ),
   _ZoneMeta(
     key: 'z2',
+    code: 'Z2',
     zoneNumber: 2,
     title: 'Aerobik',
     description: 'Fondasi daya tahan, efisiensi lemak, & kapasitas aerobik.',
   ),
   _ZoneMeta(
     key: 'z3',
+    code: 'Z3',
     zoneNumber: 3,
     title: 'Tempo',
     description: 'Daya tahan kecepatan & ritme lari menengah.',
   ),
   _ZoneMeta(
     key: 'z4',
+    code: 'Z4',
     zoneNumber: 4,
     title: 'Threshold',
     description: 'Meningkatkan ambang laktat & ketahanan pace cepat.',
   ),
   _ZoneMeta(
     key: 'z5',
+    code: 'Z5',
     zoneNumber: 5,
     title: 'VO2 Max',
     description: 'Kapasitas oksigen puncak & kekuatan kecepatan tinggi.',
+  ),
+];
+
+const _sevenZoneMetaList = [
+  _ZoneMeta(
+    key: 'z1',
+    code: 'Z1',
+    zoneNumber: 1,
+    title: 'Pemulihan',
+    description: 'Pemulihan aktif, sirkulasi darah, & lari sangat santai.',
+  ),
+  _ZoneMeta(
+    key: 'z2',
+    code: 'Z2',
+    zoneNumber: 2,
+    title: 'Aerobik',
+    description: 'Fondasi daya tahan, efisiensi lemak, & kapasitas aerobik.',
+  ),
+  _ZoneMeta(
+    key: 'z3',
+    code: 'Z3',
+    zoneNumber: 3,
+    title: 'Tempo',
+    description: 'Daya tahan kecepatan & ritme lari menengah.',
+  ),
+  _ZoneMeta(
+    key: 'z4',
+    code: 'Z4',
+    zoneNumber: 4,
+    title: 'Sub-Threshold',
+    description: 'Mendekati ambang laktat dengan kontrol napas stabil.',
+  ),
+  _ZoneMeta(
+    key: 'z5a',
+    code: 'Z5a',
+    zoneNumber: 5,
+    title: 'Super-Threshold',
+    description: 'Di sekitar LTHR; mengasah ketahanan pace lomba 10K–HM.',
+  ),
+  _ZoneMeta(
+    key: 'z5b',
+    code: 'Z5b',
+    zoneNumber: 5,
+    title: 'VO2 Max',
+    description: 'Kapasitas oksigen puncak & kekuatan interval cepat.',
+  ),
+  _ZoneMeta(
+    key: 'z5c',
+    code: 'Z5c',
+    zoneNumber: 5,
+    title: 'Anaerobik',
+    description: 'Sprint & kapasitas anaerobik intensitas maksimal.',
   ),
 ];
 
@@ -90,8 +149,9 @@ class ZoneDistributionSheet extends StatelessWidget {
     final t = context.tokens;
     final boundaries = zoneBoundaries;
     final useHrMode = !isEstimated && boundaries?.model == 'hr_zones';
+    final useSevenZones = useHrMode && (boundaries?.hasSevenHrZones ?? false);
+    final metaList = useSevenZones ? _sevenZoneMetaList : _fiveZoneMetaList;
     final total = zoneSeconds.total;
-    final secondsList = zoneSeconds.asList;
 
     final String sourceLabel;
     final Color sourceColor;
@@ -125,9 +185,11 @@ class ZoneDistributionSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Detail Distribusi 5 Zona',
-                style: TextStyle(
+              Text(
+                useSevenZones
+                    ? 'Detail Distribusi 7 Zona'
+                    : 'Detail Distribusi 5 Zona',
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
@@ -187,19 +249,19 @@ class ZoneDistributionSheet extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              for (var i = 0; i < _zoneMetaList.length; i++) ...[
+              for (var i = 0; i < metaList.length; i++) ...[
                 _ZoneDetailRow(
-                  meta: _zoneMetaList[i],
-                  seconds: secondsList[i],
+                  meta: metaList[i],
+                  seconds: zoneSeconds.secondsFor(metaList[i].key),
                   totalSeconds: total,
                   rangeLabel: _resolveRangeLabel(
-                    zoneKey: _zoneMetaList[i].key,
+                    zoneKey: metaList[i].key,
                     boundaries: boundaries,
                     useHrMode: useHrMode,
                   ),
-                  zoneColor: t.zoneColor(_zoneMetaList[i].zoneNumber),
+                  zoneColor: _resolveZoneColor(t, metaList[i]),
                 ),
-                if (i < _zoneMetaList.length - 1) const SizedBox(height: 12),
+                if (i < metaList.length - 1) const SizedBox(height: 12),
               ],
               const SizedBox(height: 18),
               SizedBox(
@@ -218,6 +280,19 @@ class ZoneDistributionSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Color _resolveZoneColor(AppColorTokens t, _ZoneMeta meta) {
+    switch (meta.key) {
+      case 'z5a':
+        return t.z5.withValues(alpha: 0.65);
+      case 'z5b':
+        return t.z5.withValues(alpha: 0.85);
+      case 'z5c':
+        return t.z5;
+      default:
+        return t.zoneColor(meta.zoneNumber);
+    }
   }
 
   String? _resolveRangeLabel({
@@ -323,7 +398,7 @@ class _ZoneDetailRow extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Z${meta.zoneNumber} · ${meta.title}',
+                          '${meta.code} · ${meta.title}',
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,

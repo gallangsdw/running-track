@@ -465,6 +465,23 @@ class _ResolvedZonesPreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final showHr = boundaries.model == 'hr_zones';
+    final zoneEntries = showHr && boundaries.hasSevenHrZones
+        ? const [
+            ('z1', 'Z1', 1),
+            ('z2', 'Z2', 2),
+            ('z3', 'Z3', 3),
+            ('z4', 'Z4', 4),
+            ('z5a', 'Z5a', 5),
+            ('z5b', 'Z5b', 5),
+            ('z5c', 'Z5c', 5),
+          ]
+        : const [
+            ('z1', 'Z1', 1),
+            ('z2', 'Z2', 2),
+            ('z3', 'Z3', 3),
+            ('z4', 'Z4', 4),
+            ('z5', 'Z5', 5),
+          ];
 
     return Card(
       child: Padding(
@@ -482,9 +499,15 @@ class _ResolvedZonesPreviewCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            for (var i = 0; i < 5; i++) ...[
-              _buildRow(t, i, showHr),
-              if (i < 4) const SizedBox(height: 6),
+            for (var i = 0; i < zoneEntries.length; i++) ...[
+              _buildRow(
+                t,
+                key: zoneEntries[i].$1,
+                label: zoneEntries[i].$2,
+                zoneNumber: zoneEntries[i].$3,
+                showHr: showHr,
+              ),
+              if (i < zoneEntries.length - 1) const SizedBox(height: 6),
             ],
           ],
         ),
@@ -492,8 +515,26 @@ class _ResolvedZonesPreviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildRow(AppColorTokens t, int index, bool showHr) {
-    final key = 'z${index + 1}';
+  Color _dotColor(AppColorTokens t, String key, int zoneNumber) {
+    switch (key) {
+      case 'z5a':
+        return t.z5.withValues(alpha: 0.65);
+      case 'z5b':
+        return t.z5.withValues(alpha: 0.85);
+      case 'z5c':
+        return t.z5;
+      default:
+        return t.zoneColor(zoneNumber);
+    }
+  }
+
+  Widget _buildRow(
+    AppColorTokens t, {
+    required String key,
+    required String label,
+    required int zoneNumber,
+    required bool showHr,
+  }) {
     String rangeText = '—';
     if (showHr) {
       final hr = boundaries.hrZoneFor(key);
@@ -528,13 +569,13 @@ class _ResolvedZonesPreviewCard extends StatelessWidget {
           width: 9,
           height: 9,
           decoration: BoxDecoration(
-            color: t.zoneColor(index + 1),
+            color: _dotColor(t, key, zoneNumber),
             shape: BoxShape.circle,
           ),
         ),
         const SizedBox(width: 8),
         Text(
-          'Z${index + 1}',
+          label,
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
         ),
         const Spacer(),

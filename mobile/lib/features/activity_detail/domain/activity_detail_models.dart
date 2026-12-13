@@ -7,6 +7,9 @@ class ZoneSeconds {
     required this.z3,
     required this.z4,
     required this.z5,
+    this.z5a,
+    this.z5b,
+    this.z5c,
   });
 
   final int z1;
@@ -14,10 +17,36 @@ class ZoneSeconds {
   final int z3;
   final int z4;
   final int z5;
+  final int? z5a;
+  final int? z5b;
+  final int? z5c;
 
   int get total => z1 + z2 + z3 + z4 + z5;
 
   List<int> get asList => [z1, z2, z3, z4, z5];
+
+  int secondsFor(String key) {
+    switch (key.toLowerCase()) {
+      case 'z1':
+        return z1;
+      case 'z2':
+        return z2;
+      case 'z3':
+        return z3;
+      case 'z4':
+        return z4;
+      case 'z5':
+        return z5;
+      case 'z5a':
+        return z5a ?? 0;
+      case 'z5b':
+        return z5b ?? 0;
+      case 'z5c':
+        return z5c ?? 0;
+      default:
+        return 0;
+    }
+  }
 
   factory ZoneSeconds.fromJson(Map<String, dynamic> json) {
     return ZoneSeconds(
@@ -26,6 +55,9 @@ class ZoneSeconds {
       z3: (json['z3'] as num?)?.round() ?? 0,
       z4: (json['z4'] as num?)?.round() ?? 0,
       z5: (json['z5'] as num?)?.round() ?? 0,
+      z5a: (json['z5a'] as num?)?.round(),
+      z5b: (json['z5b'] as num?)?.round(),
+      z5c: (json['z5c'] as num?)?.round(),
     );
   }
 }
@@ -229,6 +261,11 @@ class ZoneBoundaries {
   final int? thresholdPaceSec;
   final List<HrZoneBoundary> hrZones;
   final List<PaceZoneBoundary> paceZones;
+
+  bool get hasSevenHrZones =>
+      hrZoneFor('z5a') != null ||
+      hrZoneFor('z5b') != null ||
+      hrZoneFor('z5c') != null;
 
   HrZoneBoundary? hrZoneFor(String key) {
     final target = key.toLowerCase();

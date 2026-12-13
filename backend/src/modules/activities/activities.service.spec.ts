@@ -318,25 +318,29 @@ describe('ActivitiesService', () => {
     expect(detail.zoneBoundaries.hrMethod).toBe('friel_lthr');
     expect(detail.zoneBoundaries.lthr).toBe(170);
     expect(detail.zoneBoundaries.thresholdPaceSec).toBe(300);
-    expect(detail.zoneBoundaries.hrZones).toHaveLength(5);
+    expect(detail.zoneBoundaries.hrZones).toHaveLength(7);
     expect(detail.zoneBoundaries.hrZones.map((z) => z.zone)).toEqual([
       'z1',
       'z2',
       'z3',
       'z4',
-      'z5',
+      'z5a',
+      'z5b',
+      'z5c',
     ]);
     expect(detail.zoneBoundaries.hrZones.map((z) => z.label)).toEqual([
       'Pemulihan',
       'Aerobik',
       'Tempo',
-      'Threshold',
+      'Sub-Threshold',
+      'Super-Threshold',
       'VO2 Max',
+      'Anaerobik',
     ]);
     expect(typeof detail.zoneBoundaries.hrZones[0].minHr).toBe('number');
     expect(typeof detail.zoneBoundaries.hrZones[0].maxHr).toBe('number');
-    expect(typeof detail.zoneBoundaries.hrZones[3].maxHr).toBe('number');
-    expect(detail.zoneBoundaries.hrZones[4].maxHr).toBeNull();
+    expect(typeof detail.zoneBoundaries.hrZones[5].maxHr).toBe('number');
+    expect(detail.zoneBoundaries.hrZones[6].maxHr).toBeNull();
     expect(detail.zoneBoundaries.paceZones).toHaveLength(5);
     expect(detail.zoneBoundaries.paceZones.map((z) => z.label)).toEqual([
       'Pemulihan',

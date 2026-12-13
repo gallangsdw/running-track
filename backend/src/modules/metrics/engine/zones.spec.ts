@@ -61,7 +61,7 @@ describe('zones', () => {
     expect(b.thresholdPaceSec).toBeLessThan(285);
   });
 
-  it('resolves HR zones (Friel %LTHR and Karvonen %HRR)', () => {
+  it('resolves HR zones (Friel %LTHR 7 zones and Karvonen %HRR 5 zones)', () => {
     const friel = resolveZoneBoundaries({
       zoneModel: 'hr_zones',
       lthr: 170,
@@ -69,8 +69,24 @@ describe('zones', () => {
       restingHr: 52,
     });
     expect(friel.hrMethod).toBe('friel_lthr');
-    expect(friel.hrZones[3].maxHr).toBe(169);
-    expect(friel.hrZones[4].minHr).toBe(170);
+    expect(friel.hrZones).toHaveLength(7);
+    expect(friel.hrZones.map((z) => z.zone)).toEqual([
+      'z1',
+      'z2',
+      'z3',
+      'z4',
+      'z5a',
+      'z5b',
+      'z5c',
+    ]);
+    // lthr = 170 -> c1=145, c2=153, c3=162, c4=170, c5a=175, c5b=182
+    expect(friel.hrZones[0]).toMatchObject({ zone: 'z1', minHr: 0, maxHr: 144 });
+    expect(friel.hrZones[1]).toMatchObject({ zone: 'z2', minHr: 145, maxHr: 152 });
+    expect(friel.hrZones[2]).toMatchObject({ zone: 'z3', minHr: 153, maxHr: 161 });
+    expect(friel.hrZones[3]).toMatchObject({ zone: 'z4', minHr: 162, maxHr: 169 });
+    expect(friel.hrZones[4]).toMatchObject({ zone: 'z5a', minHr: 170, maxHr: 174 });
+    expect(friel.hrZones[5]).toMatchObject({ zone: 'z5b', minHr: 175, maxHr: 181 });
+    expect(friel.hrZones[6]).toMatchObject({ zone: 'z5c', minHr: 182, maxHr: null });
 
     const karvonen = resolveZoneBoundaries({
       zoneModel: 'hr_zones',
@@ -79,12 +95,13 @@ describe('zones', () => {
       restingHr: 50,
     });
     expect(karvonen.hrMethod).toBe('karvonen_hrr');
+    expect(karvonen.hrZones).toHaveLength(5);
     // HRR = 140 -> 60% = 134, 70% = 148, 80% = 162, 90% = 176
     expect(karvonen.hrZones[1].minHr).toBe(134);
     expect(karvonen.hrZones[4].minHr).toBe(176);
   });
 
-  it('classifies stream seconds into zones and falls back to pace when HR is missing', () => {
+  it('classifies stream seconds into 7 Friel HR zones (with z5 = z5a + z5b + z5c) and falls back to 5 pace zones when HR is missing', () => {
     const time = Array.from({ length: 100 }, (_, i) => i);
     // 50s at 3.3 m/s (Z2 for v_T=4.0), 50s at 4.0 m/s (Z4 for v_T=4.0)
     const velocity = time.map((t) => (t < 50 ? 3.3 : 4.0));
@@ -99,11 +116,20 @@ describe('zones', () => {
     expect(fallbackResult.usedPaceFallback).toBe(true);
     expect(fallbackResult.zoneSeconds.z2).toBeGreaterThanOrEqual(45);
     expect(fallbackResult.zoneSeconds.z4).toBeGreaterThanOrEqual(45);
+    expect(fallbackResult.zoneSeconds.z5a).toBeUndefined();
+    expect(fallbackResult.zoneSeconds.z5b).toBeUndefined();
+    expect(fallbackResult.zoneSeconds.z5c).toBeUndefined();
 
+    // 40s Z2 (150 bpm), 20s Z5a (172 bpm), 25s Z5b (178 bpm), 15s Z5c (185 bpm)
     const withHrStream = normalizeStream({
       time,
       velocity,
-      heartrate: time.map((t) => (t < 50 ? 150 : 175)),
+      heartrate: time.map((t) => {
+        if (t < 40) return 150;
+        if (t < 60) return 172;
+        if (t < 85) return 178;
+        return 185;
+      }),
     });
     const hrResult = computeZoneSeconds(withHrStream, {
       zoneModel: 'hr_zones',
@@ -112,10 +138,13 @@ describe('zones', () => {
     });
 
     expect(hrResult.usedPaceFallback).toBe(false);
-    expect(hrResult.zoneSeconds.z2).toBe(50);
-    expect(hrResult.zoneSeconds.z5).toBe(50);
+    expect(hrResult.zoneSeconds.z2).toBe(40);
+    expect(hrResult.zoneSeconds.z5a).toBe(20);
+    expect(hrResult.zoneSeconds.z5b).toBe(25);
+    expect(hrResult.zoneSeconds.z5c).toBe(15);
+    expect(hrResult.zoneSeconds.z5).toBe(60);
 
-    // Coverage HR < 50% (40% valid HR samples) harus memicu pace fallback
+    // Coverage HR < 50% (40% valid HR samples) harus memicu pace fallback 5 zona
     const partialHrStream = normalizeStream({
       time,
       velocity,
@@ -130,6 +159,7 @@ describe('zones', () => {
     expect(partialFallbackResult.usedPaceFallback).toBe(true);
     expect(partialFallbackResult.zoneSeconds.z2).toBeGreaterThanOrEqual(45);
     expect(partialFallbackResult.zoneSeconds.z4).toBeGreaterThanOrEqual(45);
+    expect(partialFallbackResult.zoneSeconds.z5a).toBeUndefined();
   });
 
   it('supports daniels_vdot fallback from thresholdPaceSec and event_based fallback without target race', () => {

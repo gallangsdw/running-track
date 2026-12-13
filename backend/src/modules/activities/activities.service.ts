@@ -20,6 +20,7 @@ import {
   StreamStorage,
 } from '../integrations/storage/stream-storage.interface';
 import {
+  HrZoneKey,
   ZoneKey,
   buildLttbStreamPreview,
   resolveRunTypeAndTitle,
@@ -30,12 +31,23 @@ import { MetricsService } from '../metrics/metrics.service';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const COMPACT_ZONE_LABELS: Record<ZoneKey, string> = {
+const COMPACT_PACE_ZONE_LABELS: Record<ZoneKey, string> = {
   z1: 'Pemulihan',
   z2: 'Aerobik',
   z3: 'Tempo',
   z4: 'Threshold',
   z5: 'VO2 Max',
+};
+
+const COMPACT_HR_ZONE_LABELS: Record<HrZoneKey, string> = {
+  z1: 'Pemulihan',
+  z2: 'Aerobik',
+  z3: 'Tempo',
+  z4: 'Sub-Threshold',
+  z5: 'VO2 Max',
+  z5a: 'Super-Threshold',
+  z5b: 'VO2 Max',
+  z5c: 'Anaerobik',
 };
 
 function formatWibDate(date: Date): string {
@@ -400,13 +412,13 @@ export class ActivitiesService {
         thresholdPaceSec: boundaries.thresholdPaceSec,
         hrZones: boundaries.hrZones.map((z) => ({
           zone: z.zone,
-          label: COMPACT_ZONE_LABELS[z.zone] ?? z.label,
+          label: COMPACT_HR_ZONE_LABELS[z.zone] ?? z.label,
           minHr: z.minHr,
           maxHr: z.maxHr,
         })),
         paceZones: boundaries.paceZones.map((z) => ({
           zone: z.zone,
-          label: COMPACT_ZONE_LABELS[z.zone] ?? z.label,
+          label: COMPACT_PACE_ZONE_LABELS[z.zone] ?? z.label,
           minPaceSecPerKm: z.minPaceSecPerKm,
           maxPaceSecPerKm: z.maxPaceSecPerKm,
         })),

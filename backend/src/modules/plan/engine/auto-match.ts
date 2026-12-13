@@ -60,7 +60,7 @@ export function computeMatchScore(
     const total = zs.z1 + zs.z2 + zs.z3 + zs.z4 + zs.z5;
     if (total > 0) {
       const targetKeys = getTargetZoneKeys(session.sessionType);
-      const targetSum = targetKeys.reduce((sum, key) => sum + zs[key], 0);
+      const targetSum = targetKeys.reduce((sum, key) => sum + (zs[key] ?? 0), 0);
       zoneFit = clamp01(targetSum / total);
     }
   }

@@ -27,6 +27,9 @@ export interface ZoneSecondsMap {
   z3: number;
   z4: number;
   z5: number;
+  z5a?: number;
+  z5b?: number;
+  z5c?: number;
 }
 
 export interface ImpactFactor {

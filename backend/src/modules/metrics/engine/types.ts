@@ -14,6 +14,7 @@ export type ZoneModel =
 export type HrZoneMethod = 'friel_lthr' | 'karvonen_hrr';
 
 export type ZoneKey = 'z1' | 'z2' | 'z3' | 'z4' | 'z5';
+export type HrZoneKey = ZoneKey | 'z5a' | 'z5b' | 'z5c';
 export type ZoneNumber = 1 | 2 | 3 | 4 | 5;
 export type SexForTrimp = 'male' | 'female' | 'neutral';
 export type PbBucket = '1k' | '5k' | '10k' | 'hm' | 'fm';
@@ -63,7 +64,7 @@ export interface PaceZoneRange {
 }
 
 export interface HrZoneRange {
-  zone: ZoneKey;
+  zone: HrZoneKey;
   label: string;
   minHr: number;
   maxHr: number | null;

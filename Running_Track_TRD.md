@@ -197,12 +197,22 @@ Jam Huawei umumnya merekam GPS/kecepatan setiap 1 detik tetapi **HR setiap ~5 de
    - **Full resolution (1 detik):** Simpan dalam format columnar JSON terkompresi gzip (`streams/{userId}/{activityId}.json.gz`) ke Cloudflare R2 (~30–60 KB per lari 1 jam).
    - **Mobile payload:** Jalankan algoritma **LTTB (Largest-Triangle-Three-Buckets)** pada stream `pace`, `hr`, dan `altitude` untuk menurunkan jumlah titik ke **450 titik** (~20 KB JSON) sebelum dikirim ke Flutter.
 
-### 3.2 Empat Model Zona (5 Zona Standar `Z1`–`Z5`)
+### 3.2 Empat Model Zona (7 Zona Friel `% LTHR` & 5 Zona Berbasis Pace `Z1`–`Z5`)
 
-Model zona default sistem adalah **`HR Zones / % LTHR` (`hr_zones`, Friel `% LTHR`)**, sementara model berbasis pace (`% Threshold Pace`, `Daniels / VDOT`, `Event-based`) tersedia sebagai opsi lanjutan sekaligus menjadi jalur fallback otomatis bila data HR tidak tersedia atau kurang memadai. Jika pengguna mengubah model/threshold di Profil, seluruh metrik zona & load dihitung ulang.
+Model zona default sistem adalah **`HR Zones / % LTHR` (`hr_zones`, Friel 7-zona `% LTHR`)**, sementara model berbasis pace (`% Threshold Pace`, `Daniels / VDOT`, `Event-based`) memakai 5 zona standar (`Z1`–`Z5`) sebagai opsi lanjutan sekaligus jalur fallback otomatis bila data HR tidak tersedia atau kurang memadai. Jika pengguna mengubah model/threshold di Profil, seluruh metrik zona & load dihitung ulang.
 
-1. **`HR Zones / % LTHR` (`hr_zones` — Default):** Basis `% LTHR` (Friel: `Z1` `<85%`, `Z2` `85–89%`, `Z3` `90–94%`, `Z4` `95–99%`, `Z5` `≥100% LTHR`) atau Karvonen `% HRR` memakai `HRmax` & `Resting HR`.
-   - **Aturan Fallback ke Zona Pace:** Jika data HR kosong atau **coverage HR valid `< 50%`** durasi aktif sesi, Metrics Engine otomatis melakukan fallback ke zona pace dengan menetapkan **`usedPaceFallback = true` → `isEstimated = true` (`is_estimated = true`)**, dan UI wajib menampilkan chip `Perkiraan`.
+1. **`HR Zones / % LTHR` (`hr_zones` — Default, 7 Zona Friel Penuh):**
+   - Untuk metode `friel_lthr` (default), zona HR dibagi menjadi **7 zona Friel**:
+     - `z1` (**Pemulihan**): `< 85% LTHR` (`0 .. round(0.85 * LTHR) - 1`)
+     - `z2` (**Aerobik**): `85–89% LTHR` (`round(0.85 * LTHR) .. round(0.90 * LTHR) - 1`)
+     - `z3` (**Tempo**): `90–94% LTHR` (`round(0.90 * LTHR) .. round(0.95 * LTHR) - 1`)
+     - `z4` (**Sub-Threshold**): `95–99% LTHR` (`round(0.95 * LTHR) .. round(1.00 * LTHR) - 1`)
+     - `z5a` (**Super-Threshold**): `100–102% LTHR` (`round(1.00 * LTHR) .. round(1.03 * LTHR) - 1`)
+     - `z5b` (**VO2 Max**): `103–106% LTHR` (`round(1.03 * LTHR) .. round(1.07 * LTHR) - 1`)
+     - `z5c` (**Anaerobik**): `≥ 107% LTHR` (`round(1.07 * LTHR) .. null`)
+   - Metode opsional `karvonen_hrr` (Karvonen `% HRR` memakai `HRmax` & `Resting HR`) tetap memakai 5 zona (`Z1`–`Z5`).
+   - **Struktur Agregat & Non-Breaking (`zone_seconds`):** Pada Friel 7-zona, `activities.zone_seconds` menyimpan `z1`, `z2`, `z3`, `z4`, agregat `z5 = z5a + z5b + z5c`, serta sub-key opsional **`z5a`, `z5b`, `z5c`** (dalam detik) sehingga `Impact Engine`, `Recovery Time`, `runTypeLabel`, grafik `Performa`, dan bar 1 baris tetap kompatibel tanpa breaking change.
+   - **Aturan Fallback ke Zona Pace:** Jika data HR kosong atau **coverage HR valid `< 50%`** durasi aktif sesi, Metrics Engine otomatis melakukan fallback ke 5 zona pace (`z1..z5`, tanpa `z5a..z5c`) dengan menetapkan **`usedPaceFallback = true` → `isEstimated = true` (`is_estimated = true`)**, dan UI wajib menampilkan chip `Perkiraan`.
 2. **`% Threshold Pace` *(Opsi Lanjutan)*:** Berbasis kecepatan ambang laktat ($v_T = 1000 / \text{threshold\_pace\_sec}$ dalam m/s):
    - `Z1` (Santai sekali): $< 78\% \, v_T$
    - `Z2` (Santai / Easy): $78\% - 87\% \, v_T$
@@ -457,7 +467,8 @@ erDiagram
 | `sync_jobs` | `id (uuid PK)`, `user_id (FK)`, `type ('initial_import'/'file_import'/'recalculate')`, `status ('queued'/'running'/'done'/'failed')`, `total_items`, `processed_items`, `error_message`, `updated_at` | Dipakai untuk progress bar non-blocking di UI saat onboarding & ganti zona. |
 
 > **Keputusan Desain Skema v1.1 (Additive / Non-Breaking):**
-> - Default `user_training_settings.zone_model` diubah dari `'threshold_pace'` menjadi `'hr_zones'` (Friel `% LTHR`), dengan aturan fallback ke zona pace (`usedPaceFallback = true` → `isEstimated = true`) apabila coverage HR `< 50%`.
+> - Default `user_training_settings.zone_model` diubah dari `'threshold_pace'` menjadi `'hr_zones'` (Friel 7-zona `% LTHR`: `z1..z4, z5a, z5b, z5c`), dengan aturan fallback ke 5 zona pace (`usedPaceFallback = true` → `isEstimated = true`) apabila coverage HR `< 50%`.
+> - Kolom JSONB `activities.zone_seconds` diperkaya secara **additive** (nol migrasi DDL kolom DB) dengan sub-key opsional `z5a`, `z5b`, `z5c` saat menggunakan Friel `% LTHR`, sambil tetap mempertahankan invariant `z5 = z5a + z5b + z5c`.
 > - Kolom `activities.title` (`text nullable`) dan `user_training_settings.weekly_target_distance_m` (`integer nullable`) bersifat **additive** sehingga migrasi DB (`ALTER TABLE ... ADD COLUMN ...`) tidak merusak baris maupun endpoint v1.0 yang sudah ada.
 > - Kolom `run_type` **tidak** disimpan di tabel `activities`; nilai `runTypeLabel` selalu dihitung dinamis secara rule-based (§4.4) di layer service saat menyajikan respons API agar tetap konsisten apabila pengguna mengubah `Zone Model` / `LTHR` / `Threshold Pace` dan menghindari inkonsistensi data.
 
@@ -522,9 +533,11 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
          "hrZones": [
            { "zone": "z1", "label": "Pemulihan", "minHr": 0, "maxHr": 144 },
            { "zone": "z2", "label": "Aerobik", "minHr": 145, "maxHr": 152 },
-           { "zone": "z3", "label": "Tempo", "minHr": 153, "maxHr": 160 },
-           { "zone": "z4", "label": "Threshold", "minHr": 161, "maxHr": 170 },
-           { "zone": "z5", "label": "VO2 Max", "minHr": 171, "maxHr": null }
+           { "zone": "z3", "label": "Tempo", "minHr": 153, "maxHr": 161 },
+           { "zone": "z4", "label": "Sub-Threshold", "minHr": 162, "maxHr": 169 },
+           { "zone": "z5a", "label": "Super-Threshold", "minHr": 170, "maxHr": 174 },
+           { "zone": "z5b", "label": "VO2 Max", "minHr": 175, "maxHr": 181 },
+           { "zone": "z5c", "label": "Anaerobik", "minHr": 182, "maxHr": null }
          ],
          "paceZones": [
            { "zone": "z1", "label": "Pemulihan", "minPaceSecPerKm": 388, "maxPaceSecPerKm": null },
@@ -536,7 +549,7 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
        }
      }
      ```
-   - **Kompatibilitas & Aturan Klien `zoneBoundaries`:** Tidak mengubah `zoneSeconds` yang sudah ada; mobile membaca `zoneBoundaries` secara defensif (nullable). Jika `isEstimated === false && zoneBoundaries.model === 'hr_zones'`, tampilkan rentang `hrZones` (`bpm`); jika `isEstimated === true` atau model berbasis pace, tampilkan rentang `paceZones` (`/km`). `zoneBoundaries` merepresentasikan konfigurasi ambang pelari saat ini (konsisten dengan cara `intensityFactor` dihitung di `getActivityDetail`).
+   - **Kompatibilitas & Aturan Klien `zoneBoundaries`:** Tidak mengubah struktur wajib `zoneSeconds` (`z1..z5`, dengan tambahan opsional `z5a`, `z5b`, `z5c` pada `friel_lthr` di mana `z5 = z5a + z5b + z5c`); mobile membaca `zoneBoundaries` dan `z5a`/`z5b`/`z5c` secara defensif (nullable). Jika `isEstimated === false && zoneBoundaries.model === 'hr_zones'`, tampilkan rentang `hrZones` (`bpm`, 7 zona Friel bila tersedia `z5a`–`z5c`); jika `isEstimated === true` atau model berbasis pace, tampilkan rentang `paceZones` (`/km`, 5 zona). `zoneBoundaries` merepresentasikan konfigurasi ambang pelari saat ini (konsisten dengan cara `intensityFactor` dihitung di `getActivityDetail`).
 4. **`DELETE /api/v1/plan/current` & `GET /api/v1/plan/races`:**
    - `DELETE /api/v1/plan/current`: membatalkan block `active`/`recovery` via soft-cancel (§5.5) dan menutup jeda aktif. Respon `200 OK`: `{ "mode": "free", "cancelledBlockId": "<uuid>", "closedPauseCount": 0 }`; mengembalikan `404 Not Found` apabila user tidak memiliki block `active` / `recovery`.
    - `GET /api/v1/plan/races`: hanya mengembalikan block dengan `status != 'cancelled'` (block yang dibatalkan disembunyikan dari Riwayat Race).
@@ -566,7 +579,7 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 | Zona `Z1` → `Z5` | `#7DD3FC`, `#5EEAD4`, `#FDE047`, `#FB923C`, `#F87171` | `#0EA5E9`, `#14B8A6`, `#CA8A04`, `#EA580C`, `#DC2626` |
 
 - **Implementasi Urutan Layar & Grafik Interaktif Tersinkron (`Detail Activity` — Hi-Fi Wave 1):**
-  - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` (ketuk untuk membuka **Bottom Sheet Detail 5 Zona** berisi nama/manfaat `Z1–Z5`, durasi `mm:ss`, persentase, rentang `bpm`/`/km` dari `zoneBoundaries`, penanda sumber zona, & shortcut `Atur zona`) → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.
+  - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` (tetap menampilkan 5 label ringkas `Z1–Z5` dengan `Z5 = Z5a+Z5b+Z5c`; ketuk untuk membuka **Bottom Sheet Detail Zona** berisi **7 baris Friel `Z1–Z4, Z5a–Z5c`** dalam `bpm` bila `hr_zones` aktif & `isEstimated == false` dengan warna `--z5` bertingkat untuk `Z5a`/`Z5b`/`Z5c`, atau **5 baris `Z1–Z5`** dalam `/km` bila pace/fallback `Perkiraan`, lengkap dengan durasi `mm:ss`, persentase, nama/manfaat, penanda sumber zona, & shortcut `Atur zona`) → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.
   - Bagian grafik dipecah menjadi **3 panel `CustomPainter` terpisah secara vertikal**: 1) **Panel Pace** (garis `--pace` + rata-rata & garis target pace sesi), 2) **Panel Detak Jantung** (garis `--hr` + rata/maks & penanda `drift +X%`), dan 3) **Panel Elevasi** (area abu-abu + kenaikan total `naik +Xm`). Panel Pace dan Detak Jantung turut menggambar siluet/area profil elevasi tipis di latar belakang sebagai pembanding topografi, dengan masing-masing panel dibungkus `RepaintBoundary` agar hanya layer garis scrubber yang digambar ulang saat disentuh (60–120fps).
   - Seluruh 3 panel berbagi **satu `ValueNotifier<int?> activeIndex`**: `GestureDetector` pada salah satu panel menghitung indeks titik $i \in [0..N]$ dari posisi horizontal jari lalu memperbarui `activeIndex`, yang langsung menggerakkan: 1) garis scrubber vertikal & tooltip nilai pada **ketiga panel secara bersamaan**, dan 2) koordinat marker `(lat[i], lng[i])` pada **MapLibre GL** (`maplibre_gl`) tanpa me-rebuild halaman.
   - Memicu `HapticFeedback.selectionClick()` ketika jari melewati batas kilometer/lap atau titik anotasi drift (menghormati *Reduce Motion* OS untuk transisi UI).

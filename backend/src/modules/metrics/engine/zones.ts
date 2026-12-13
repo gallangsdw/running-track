@@ -1,4 +1,5 @@
 import {
+  HrZoneKey,
   HrZoneMethod,
   HrZoneRange,
   NormalizedStream,
@@ -134,31 +135,38 @@ function buildHrZones(
   hrMax: number,
   restingHr: number,
 ): HrZoneRange[] {
-  let c1: number;
-  let c2: number;
-  let c3: number;
-  let c4: number;
-
   if (method === 'karvonen_hrr') {
     const hrr = Math.max(40, hrMax - restingHr);
-    c1 = Math.round(restingHr + 0.6 * hrr);
-    c2 = Math.round(restingHr + 0.7 * hrr);
-    c3 = Math.round(restingHr + 0.8 * hrr);
-    c4 = Math.round(restingHr + 0.9 * hrr);
-  } else {
-    // Friel % LTHR: <85%, 85-89%, 90-94%, 95-99%, >=100%
-    c1 = Math.round(lthr * 0.85);
-    c2 = Math.round(lthr * 0.9);
-    c3 = Math.round(lthr * 0.95);
-    c4 = Math.round(lthr);
+    const c1 = Math.round(restingHr + 0.6 * hrr);
+    const c2 = Math.round(restingHr + 0.7 * hrr);
+    const c3 = Math.round(restingHr + 0.8 * hrr);
+    const c4 = Math.round(restingHr + 0.9 * hrr);
+
+    return [
+      { zone: 'z1', label: 'Z1 Recovery', minHr: 0, maxHr: c1 - 1 },
+      { zone: 'z2', label: 'Z2 Aerobic', minHr: c1, maxHr: c2 - 1 },
+      { zone: 'z3', label: 'Z3 Tempo', minHr: c2, maxHr: c3 - 1 },
+      { zone: 'z4', label: 'Z4 Threshold', minHr: c3, maxHr: c4 - 1 },
+      { zone: 'z5', label: 'Z5 VO2max', minHr: c4, maxHr: null },
+    ];
   }
+
+  // Friel % LTHR 7 zona penuh: <85%, 85-89%, 90-94%, 95-99%, 100-102%, 103-106%, >=107%
+  const c1 = Math.round(lthr * 0.85);
+  const c2 = Math.round(lthr * 0.9);
+  const c3 = Math.round(lthr * 0.95);
+  const c4 = Math.round(lthr);
+  const c5a = Math.round(lthr * 1.03);
+  const c5b = Math.round(lthr * 1.07);
 
   return [
     { zone: 'z1', label: 'Z1 Recovery', minHr: 0, maxHr: c1 - 1 },
     { zone: 'z2', label: 'Z2 Aerobic', minHr: c1, maxHr: c2 - 1 },
     { zone: 'z3', label: 'Z3 Tempo', minHr: c2, maxHr: c3 - 1 },
-    { zone: 'z4', label: 'Z4 Threshold', minHr: c3, maxHr: c4 - 1 },
-    { zone: 'z5', label: 'Z5 VO2max', minHr: c4, maxHr: null },
+    { zone: 'z4', label: 'Z4 Sub-Threshold', minHr: c3, maxHr: c4 - 1 },
+    { zone: 'z5a', label: 'Z5a Super-Threshold', minHr: c4, maxHr: c5a - 1 },
+    { zone: 'z5b', label: 'Z5b VO2max', minHr: c5a, maxHr: c5b - 1 },
+    { zone: 'z5c', label: 'Z5c Anaerobic', minHr: c5b, maxHr: null },
   ];
 }
 
@@ -315,14 +323,14 @@ function classifyVelocityZone(
   return 'z5';
 }
 
-function classifyHrZone(hr: number, hrZones: HrZoneRange[]): ZoneKey {
+function classifyHrZone(hr: number, hrZones: HrZoneRange[]): HrZoneKey {
   for (let i = 0; i < hrZones.length - 1; i += 1) {
     const z = hrZones[i];
     if (z.maxHr !== null && hr <= z.maxHr) {
       return z.zone;
     }
   }
-  return 'z5';
+  return hrZones[hrZones.length - 1]?.zone ?? 'z5';
 }
 
 export function computeZoneSeconds(
@@ -330,7 +338,16 @@ export function computeZoneSeconds(
   config: UserMetricsConfig,
 ): ZoneClassificationResult {
   const boundaries = resolveZoneBoundaries(config);
-  const zoneSeconds: ZoneSecondsMap = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+  const baseBuckets: Record<'z1' | 'z2' | 'z3' | 'z4' | 'z5' | 'z5a' | 'z5b' | 'z5c', number> = {
+    z1: 0,
+    z2: 0,
+    z3: 0,
+    z4: 0,
+    z5: 0,
+    z5a: 0,
+    z5b: 0,
+    z5c: 0,
+  };
 
   const wantsHrZones = config.zoneModel === 'hr_zones';
   const canUseHrZones =
@@ -338,6 +355,8 @@ export function computeZoneSeconds(
     normalized.hasHeartRate &&
     normalized.validHrCoverageRatio >= 0.5;
   const usedPaceFallback = wantsHrZones && !canUseHrZones;
+  const useFriel7Zones =
+    canUseHrZones && boundaries.hrMethod === 'friel_lthr';
 
   for (let t = 0; t < normalized.timeSec.length; t += 1) {
     if (!normalized.movingMask[t]) {
@@ -348,7 +367,7 @@ export function computeZoneSeconds(
       const hrVal = normalized.hr[t];
       if (hrVal !== null) {
         const zone = classifyHrZone(hrVal, boundaries.hrZones);
-        zoneSeconds[zone] += 1;
+        baseBuckets[zone] += 1;
         continue;
       }
     }
@@ -357,9 +376,32 @@ export function computeZoneSeconds(
       normalized.velocitySmoothMps[t] ?? normalized.velocityRawMps[t] ?? 0;
     if (vel > 0) {
       const zone = classifyVelocityZone(vel, boundaries.paceZones);
-      zoneSeconds[zone] += 1;
+      if (useFriel7Zones && zone === 'z5') {
+        baseBuckets.z5a += 1;
+      } else {
+        baseBuckets[zone] += 1;
+      }
     }
   }
+
+  const zoneSeconds: ZoneSecondsMap = useFriel7Zones
+    ? {
+        z1: baseBuckets.z1,
+        z2: baseBuckets.z2,
+        z3: baseBuckets.z3,
+        z4: baseBuckets.z4,
+        z5: baseBuckets.z5a + baseBuckets.z5b + baseBuckets.z5c,
+        z5a: baseBuckets.z5a,
+        z5b: baseBuckets.z5b,
+        z5c: baseBuckets.z5c,
+      }
+    : {
+        z1: baseBuckets.z1,
+        z2: baseBuckets.z2,
+        z3: baseBuckets.z3,
+        z4: baseBuckets.z4,
+        z5: baseBuckets.z5,
+      };
 
   return {
     zoneSeconds,

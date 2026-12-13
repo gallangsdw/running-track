@@ -8,6 +8,7 @@ export * from './pmc';
 export * from './recovery-readiness';
 export * from './run-type';
 export * from './stream-normalizer';
+export * from './tile-details';
 export * from './training-load';
 export * from './types';
 export * from './zones';

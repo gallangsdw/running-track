@@ -17,6 +17,7 @@ import { GearService } from '../gear/gear.service';
 import {
   PB_BUCKETS,
   ZoneModel,
+  buildHomeTileDetails,
   computeDailySuggestion,
   computeRecoveryHours,
   getFormStatus,
@@ -293,30 +294,35 @@ export class WellnessService {
 
     // Live decayed recovery hours dari aktivitas terbaru
     let recoveryHours = 0;
+    let latestLoad: number | null = null;
+    let latestZ4PlusZ5Min: number | null = null;
+    let latestHrDriftPct: number | null = null;
+    let latestHoursElapsed: number | null = null;
+    let latestNextDaySleep: number | null = null;
     const latestRun = recentRows[0];
     if (latestRun) {
-      const load = Number(latestRun.rtss ?? 0);
+      latestLoad = Number(latestRun.rtss ?? 0);
       const zs = latestRun.zoneSeconds ?? { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
-      const z4PlusZ5Min = (zs.z4 + zs.z5) / 60;
-      const drift =
+      latestZ4PlusZ5Min = (zs.z4 + zs.z5) / 60;
+      latestHrDriftPct =
         latestRun.hrDriftPct !== null && latestRun.hrDriftPct !== undefined
           ? Number(latestRun.hrDriftPct)
           : null;
       const finishedMs =
         latestRun.startedAt.getTime() + latestRun.elapsedSec * 1000;
-      const hoursElapsed = Math.max(0, (now.getTime() - finishedMs) / 3_600_000);
+      latestHoursElapsed = Math.max(0, (now.getTime() - finishedMs) / 3_600_000);
       const runDate = latestRun.startedAt.toISOString().slice(0, 10);
-      const nextDaySleep =
+      latestNextDaySleep =
         wellnessRows.find(
           (w) => w.date > runDate && w.sleepScore !== null,
         )?.sleepScore ?? null;
 
       recoveryHours = computeRecoveryHours({
-        load,
-        z4PlusZ5Min,
-        hrDriftPct: drift,
-        nextDaySleepScore: nextDaySleep,
-        hoursElapsed,
+        load: latestLoad,
+        z4PlusZ5Min: latestZ4PlusZ5Min,
+        hrDriftPct: latestHrDriftPct,
+        nextDaySleepScore: latestNextDaySleep,
+        hoursElapsed: latestHoursElapsed,
       });
     }
 
@@ -340,10 +346,12 @@ export class WellnessService {
       tsb: latestWellness?.tsb ? Number(latestWellness.tsb) : 0,
     };
 
-    const sleepScore =
-      todayWellness?.sleepScore ??
-      wellnessRows.find((w) => w.sleepScore !== null)?.sleepScore ??
-      null;
+    const sleepWellnessRow =
+      (todayWellness?.sleepScore !== null &&
+      todayWellness?.sleepScore !== undefined
+        ? todayWellness
+        : wellnessRows.find((w) => w.sleepScore !== null)) ?? null;
+    const sleepScore = sleepWellnessRow?.sleepScore ?? null;
 
     const settingsRow = settingsRows[0];
     const metricsConfig = this.metricsService.loadUserMetricsConfig
@@ -653,6 +661,38 @@ export class WellnessService {
       : [];
 
     const integration = integrationRows[0];
+    const rhrToday =
+      todayWellness?.rhr ?? latestWellness?.rhr ?? null;
+    const rhr14DayHistory = wellnessRows
+      .map((w) => w.rhr)
+      .filter((v): v is number => v !== null && v > 0);
+
+    const tileDetails = buildHomeTileDetails({
+      recovery: {
+        recoveryHours,
+        latestActivityId: latestRun?.id ?? null,
+        latestActivityTitle: recentActivities[0]?.title ?? null,
+        latestLoad,
+        z4PlusZ5Min: latestZ4PlusZ5Min,
+        hrDriftPct: latestHrDriftPct,
+        nextDaySleepScore: latestNextDaySleep,
+        hoursElapsed: latestHoursElapsed,
+      },
+      readiness: {
+        score: readiness.score,
+        status: readiness.status,
+        tsb: trainingLoad.tsb,
+        sleepScore,
+        rhrToday,
+        rhr14DayHistory,
+      },
+      trainingLoad,
+      sleep: {
+        score: sleepScore,
+        sleepSec: sleepWellnessRow?.sleepSec ?? null,
+        date: sleepWellnessRow?.date ?? null,
+      },
+    });
 
     return {
       appMode,
@@ -662,6 +702,7 @@ export class WellnessService {
         trainingLoad,
         sleepScore,
       },
+      tileDetails,
       modeTile,
       latestActivitySplits,
       recentActivities,

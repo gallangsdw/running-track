@@ -180,11 +180,22 @@ stateDiagram-v2
 ---
 
 ### `FR-02` Tab Beranda
-- **FR-02.1 Grid Tile Status 2 Kolom (Tanpa Carousel):** Menampilkan tepat 4 tile ringkas:
+- **FR-02.1 Grid Tile Status 2 Kolom (Tanpa Carousel) — Visual Gradasi & Interactive Bottom Sheet:** Menampilkan tepat 4 tile ringkas dengan pembedaan visual halus dan dukungan tap untuk penjelasan transparan:
   1. `Recovery time` (dalam jam, hasil engine; berkurang bertahap seiring waktu).
   2. `Readiness` (`Optimal` / `Cukup` / `Perlu pulih`, disertai warna indikator & teks).
   3. `Training load` (beban saat ini dibanding target/rata-rata ATL, mis. `48 / 52`).
   4. `Sleep score` (skor terbaru dari wellness Intervals.icu, atau `—` jika tidak tersedia hari ini).
+  - **Identitas Visual & Gradasi Berwarna Solid (*Solid-Tinted Gradient*):** Tiap tile menggunakan permukaan gradasi berwarna yang tegas & solid di atas `--surface` dan *border tint* yang jelas selaras dengan palet `style_tile.html` (Dark & Light mode, tetap nyaman dibaca/*calm data* dan bukan neon), tanpa bergantung pada warna saja untuk menyampaikan status:
+    - `Recovery time`: adaptif terhadap sisa jam pulih (hijau `--accent` saat pulih `≤ 0.5 jam`, biru `--pace` saat pemulihan normal, oranye `--z4` saat `≥ 24 jam`, netral `--muted` saat kosong).
+    - `Readiness`: adaptif terhadap status kesiapan (`Optimal` → `--accent`, `Cukup` → `--warning`, `Perlu pulih` → `--hr`, kosong → `--muted`).
+    - `Training load`: identitas kategori beban/kelelahan (`--fatigue`).
+    - `Sleep score`: identitas kategori tidur/pemulihan (`--z1` / biru sejuk; `--muted` saat kosong).
+    - Setiap tile menampilkan **affordance tap halus** (ikon info/chevron kecil di pojok kanan atas sejajar label).
+  - **Interaksi Tap → Bottom Sheet Penjelasan Tile:** Mengetuk salah satu dari 4 tile membuka **Bottom Sheet Penjelasan** (konsisten dengan pola transparan `"Kenapa?"` di `Detail Activity`) yang selalu menjawab 3 bagian terstruktur: **(1) Apa maksud metrik ini?** (bahasa awam), **(2) Datanya & perhitungannya dari mana?** (sumber data + breakdown angka aktual, bobot, & ambang batas), dan **(3) Apa insight & saran aksinya saat ini?** (1–2 kalimat rule-based deterministik):
+    - **`Recovery time`:** Arti estimasi jam pulih; breakdown `BaseHours` (dari `Load` lari terakhir + penalti `Z4+Z5` + penalti `HR Drift`), modulasi `SleepScore` hari berikutnya (`≥ 80` kurangi `10%`, `< 60` tambah `15%`), dan peluruhan per jam sejak lari terakhir selesai (beserta nama aktivitas pemicu); serta saran intensitas lari hari ini.
+    - **`Readiness`:** Arti skor `0–100` & kategori (`Optimal` / `Cukup` / `Perlu pulih`); breakdown 3 komponen & bobot (`Form/TSB 40%`, `Sleep Score 30%`, `Deviasi RHR vs baseline 14 hari 30%`, termasuk keterangan eksplisit bila terjadi redistribusi bobot saat wellness kosong); serta insight kesiapan hari ini.
+    - **`Training load`:** Arti format `Beban Hari Ini / Rata-rata Harian (ATL)` (mis. `48 / 52`); konteks `CTL` (kebugaran 42 hari) & `TSB` (form + status `Segar`/`Optimal`/`Lelah`), rasio beban hari ini terhadap `ATL`; serta insight apakah beban hari ini ringan/seimbang/tinggi.
+    - **`Sleep score`:** Arti skor tidur & durasi tidur (`jam mnt`); sumber data (`Huawei Health → Intervals.icu`) + tanggal rekaman tidur; dampak skor tidur terhadap `Readiness` (`30%`) dan `Recovery time` (`≥ 80` kurangi `10%`, `< 60` tambah `15%`); serta fallback jelas bila data tidur hari ini belum masuk (`—`).
 - **FR-02.2 Tile Lebar Dinamis per Mode & Prompt Hari Kosong (Hi-Fi Wave 1):** Berubah otomatis sesuai mode aktif (`Free`, `Training`, `Recovery`, `Jeda`):
   - **Mode `Free`:** Menampilkan eyebrow `SARAN HARI INI`, **saran latihan harian deterministik** (mis. `Easy 6–8 km · Z2 · 5:50–6:20`), teks progres volume terhadap target mingguan (`Minggu ini 12 / 20 km`) beserta **progress bar mingguan**, dan CTA `Punya event? Buat program`.
   - **Mode `Training`:** Menampilkan eyebrow jadwal, minggu berjalan, dan fase aktif (mis. `BESOK · MINGGU 6/12 · BUILD`), judul sesi berikutnya (mis. `Threshold 3×10' @ 4:50/km`), ringkasan **progres event (%) + estimasi waktu finish** (`Event 42% · Est. finish 1:55`) beserta **progress bar block**, tag saran pakaian (jika ada), dan CTA `Lihat sesi`.
@@ -196,7 +207,9 @@ stateDiagram-v2
 - **FR-02.4 Sinkronisasi Otomatis saat Dibuka & Pull-to-Refresh:** Setiap aplikasi dibuka (foreground) atau ditarik ke bawah, aplikasi melakukan sinkronisasi delta dari backend (dan memicu tarik aktivitas terbaru dari Intervals.icu jika webhook tertunda).
 
 **Acceptance Criteria `FR-02`:**
-- Saat membuka aplikasi dalam kondisi offline atau jaringan lambat, 4 tile + daftar aktivitas terakhir tampil dalam < 300 ms dari cache lokal SQLite.
+- Saat membuka aplikasi dalam kondisi offline atau jaringan lambat, 4 tile + daftar aktivitas terakhir tampil dalam < 300 ms dari cache lokal SQLite, dan mengetuk salah satu tile tetap dapat membuka Bottom Sheet Penjelasan menggunakan data detail tile yang tersimpan di cache Drift.
+- Keempat tile menampilkan gradasi berwarna solid dan *border tint* yang membedakan antar-metrik secara tegas & mudah dipindai (baik di Dark Mode maupun Light Mode), dengan kontras angka tabular yang tetap tinggi dan status yang tidak bergantung pada warna saja.
+- Mengetuk masing-masing tile (`Recovery time`, `Readiness`, `Training load`, `Sleep score`) membuka Bottom Sheet Penjelasan yang menampilkan arti metrik, sumber & breakdown angka aktual (atau fallback jelas saat data kosong/`—`), serta insight & saran aksi rule-based deterministik.
 - Mode `Free` menampilkan saran harian deterministik + progress bar mingguan; Mode `Training` menampilkan progres minggu/event (`Minggu X/Y`), estimasi waktu finish, dan prompt hari kosong langsung di Beranda saat terdapat sesi `needs_confirmation`.
 - Kartu lari terbaru tidak memuat paragraf teks insight panjang; kartu menampilkan tipe lari, bar dampak 5 segmen, dan mini bar chart split, sedangkan riwayat di bawahnya terkelompok per minggu dengan judul/tipe masing-masing lari.
 

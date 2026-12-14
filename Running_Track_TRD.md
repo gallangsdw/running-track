@@ -519,6 +519,80 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
    - `modeTile` saat `mode === 'training' | 'recovery'`:
      - Pada objek `block`: menambahkan `currentWeek: number`, `totalWeeks: number`, `progressPct: number`, `estimatedFinishSec: number | null` (sesuai §5.4), dan `weeklyTargetDistanceM: number | null` (akumulasi target jarak sesi pada minggu berjalan).
      - Pada `modeTile`: menambahkan `pendingMissedSession: { id: string, scheduledDate: string, title: string, sessionType: string, targetDistanceM: number | null } | null` (sesi berstatus `needs_confirmation` terbaru agar Beranda Mode Training dapat merender prompt hari kosong secara langsung).
+   - **Top-level `tileDetails` (Aditif untuk Bottom Sheet Penjelasan 4 Status Tiles):** Mempertahankan struktur `tiles` lama (`recoveryHours`, `readiness`, `trainingLoad`, `sleepScore`) 100% tanpa perubahan, dan menambahkan objek `tileDetails` yang seluruh bahannya diambil dari data yang sudah dihitung di `WellnessService.getHomeSummary` tanpa query DB tambahan:
+     ```json
+     {
+       "tileDetails": {
+         "recovery": {
+           "baseHours": 22.4,
+           "hoursElapsed": 4.2,
+           "latestActivityId": "uuid-or-null",
+           "latestActivityTitle": "Threshold 10.2 km",
+           "latestLoad": 78,
+           "z4PlusZ5Min": 24.5,
+           "hrDriftPct": 6.2,
+           "sleepModifierPct": -10,
+           "insight": "Tubuh masih dalam fase pemulihan (±18 jam). Prioritaskan lari pemulihan Z1–Z2 atau istirahat aktif."
+         },
+         "readiness": {
+           "score": 72,
+           "status": "cukup",
+           "tsb": -4.5,
+           "tsbScore": 42.8,
+           "sleepScore": 82,
+           "rhrToday": 52,
+           "rhrBaseline14d": 51,
+           "rhrDelta": 1,
+           "rhrScore": 79,
+           "weightsUsed": { "tsb": 40, "sleep": 30, "rhr": 30 },
+           "redistributed": false,
+           "insight": "Kesiapan cukup. Pertahankan intensitas aerobik (Z2–Z3) dan hindari lonjakan beban berlebih hari ini."
+         },
+         "trainingLoad": {
+           "todayLoad": 48,
+           "atl": 52.4,
+           "ctl": 47.9,
+           "tsb": -4.5,
+           "loadRatio": 0.92,
+           "formStatus": "optimal",
+           "insight": "Beban hari ini (48) seimbang dengan rata-rata 7 hari (ATL 52), menjaga ritme latihan tetap stabil."
+         },
+         "sleep": {
+           "score": 82,
+           "sleepSec": 26700,
+           "date": "2026-12-13",
+           "source": "intervals_icu",
+           "recoveryEffectLabel": "Mempercepat pulih (-10%)",
+           "insight": "Kualitas tidur sangat baik (82). Membantu mempercepat pemulihan (-10% sisa jam pulih) dan menjaga kesiapan."
+         }
+       }
+     }
+     ```
+   - **Aturan Deterministik (Rule-Based) `tileDetails.*.insight` (Pure Function, Tanpa LLM):**
+     - `recovery.insight`:
+       - `latestActivityId === null`: `"Belum ada aktivitas lari tercatat. Mulai lari ringan untuk melihat estimasi waktu pulih."`
+       - `recoveryHours <= 0.5`: `"Pemulihan penuh tercapai. Kamu siap menjalani sesi latihan berkualitas atau intensitas sesuai jadwal."`
+       - `recoveryHours < 12`: `"Sisa pemulihan ringan (±<round> jam). Lari santai Z1–Z2 sudah aman dilakukan hari ini."`
+       - `recoveryHours < 24`: `"Tubuh masih dalam fase pemulihan (±<round> jam). Prioritaskan lari pemulihan Z1–Z2 atau istirahat aktif."`
+       - `recoveryHours >= 24`: `"Beban lari terakhir masih terasa (±<round> jam). Disarankan istirahat atau lari sangat ringan Z1–Z2."`
+     - `readiness.insight`:
+       - `score === null`: `"Data kesiapan belum tersedia. Hubungkan atau sinkronkan data latihan dan wellness terbaru."`
+       - `status === 'optimal'` (`≥ 75`): `"Kesiapan optimal. Tubuh berada dalam kondisi baik untuk sesi berkualitas seperti Threshold atau Long Run."`
+       - `status === 'cukup'` (`50–74`): `"Kesiapan cukup. Pertahankan intensitas aerobik (Z2–Z3) dan hindari lonjakan beban berlebih hari ini."`
+       - `status === 'perlu_pulih'` (`< 50`): `"Kesiapan menurun. Prioritaskan istirahat, tidur cukup, atau lari pemulihan sangat ringan."`
+       - Catatan: Bila `redistributed === true`, UI menampilkan keterangan tambahan bahwa bobot dialihkan karena data tidur/RHR belum tersedia.
+     - `trainingLoad.insight`:
+       - `atl === 0 && todayLoad === 0`: `"Belum ada beban latihan tercatat dalam 7 hari terakhir. Mulailah dengan volume ringan yang konsisten."`
+       - `todayLoad === 0`: `"Belum ada beban latihan hari ini. Rata-rata beban 7 hari (ATL) saat ini <round(atl)> dengan form <formLabel>."`
+       - `loadRatio > 1.3`: `"Beban hari ini (<round(todayLoad)>) jauh di atas rata-rata 7 hari (ATL <round(atl)>). Pastikan pemulihan cukup sebelum sesi berat berikutnya."`
+       - `loadRatio >= 0.8`: `"Beban hari ini (<round(todayLoad)>) seimbang dengan rata-rata 7 hari (ATL <round(atl)>), menjaga ritme latihan tetap stabil."`
+       - `loadRatio < 0.8`: `"Beban hari ini (<round(todayLoad)>) lebih ringan dari rata-rata 7 hari (ATL <round(atl)>), membantu menurunkan kelelahan."`
+     - `sleep.insight`:
+       - `score === null`: `"Data tidur terbaru belum masuk dari Huawei Health ke Intervals.icu. Pastikan sinkronisasi pagi sudah berjalan."`
+       - `score >= 80`: `"Kualitas tidur sangat baik (<score>). Membantu mempercepat pemulihan (-10% sisa jam pulih) dan menjaga kesiapan."`
+       - `score >= 60`: `"Kualitas tidur cukup (<score>). Tidak menambah beban pemulihan, namun jaga konsistensi durasi tidur malam ini."`
+       - `score < 60`: `"Kualitas tidur kurang optimal (<score>). Menambah estimasi waktu pulih (+15%) — pertimbangkan intensitas lebih ringan hari ini."`
+     - `readiness.weightsUsed` bernilai persentase ter-normalisasi (`0–100`, total `100`) sesuai komponen yang tersedia (`tsb`, `sleep`, `rhr`). `sleep.recoveryEffectLabel` bernilai `"Mempercepat pulih (-10%)"` (`≥ 80`), `"Netral (0%)"` (`60–79`), `"Memperlambat pulih (+15%)"` (`< 60`), atau `"Belum tersedia"` (`null`).
 2. **`GET /api/v1/activities`:**
    - Setiap item pada `items[]` menambahkan `title: string` dan `runTypeLabel: string`.
 3. **`GET /api/v1/activities/:id`:**
@@ -577,6 +651,17 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 | Aksen Hijau (`--accent`) | `#4ADE80` (ink `#06210F`) | `#16A34A` (ink `#FFFFFF`) |
 | Pace / HR / Fatigue | `#5AA9FF` / `#FF6B6B` / `#A78BFA` | `#2563EB` / `#E5484D` / `#7C3AED` |
 | Zona `Z1` → `Z5` | `#7DD3FC`, `#5EEAD4`, `#FDE047`, `#FB923C`, `#F87171` | `#0EA5E9`, `#14B8A6`, `#CA8A04`, `#EA580C`, `#DC2626` |
+
+- **Status Tiles Beranda (`StatusTilesGrid` — Visual Gradasi Berwarna Solid & Bottom Sheet Penjelasan):**
+  - **Gradasi Berwarna Solid (*Solid-Tinted Gradient*) & Border Tint:** Setiap tile menggunakan `LinearGradient` (`Alignment.topLeft` → `Alignment.bottomRight`) yang memadukan warna aksen tile secara lebih solid di atas `--surface` (`t.surface`) menggunakan `Color.alphaBlend`, ditambah border `1 px` dengan tint aksen yang jelas di atas `--line` (`t.line`) agar tiap metrik langsung *standout* namun tetap nyaman dibaca (bukan neon):
+    - **Dark Mode:** gradasi dari `Color.alphaBlend(accent.withValues(alpha: 0.28), t.surface)` ke `Color.alphaBlend(accent.withValues(alpha: 0.12), t.surface)` di atas `#1B1F24`; border `Color.alphaBlend(accent.withValues(alpha: 0.45), t.line)`.
+    - **Light Mode:** gradasi dari `Color.alphaBlend(accent.withValues(alpha: 0.20), t.surface)` ke `Color.alphaBlend(accent.withValues(alpha: 0.08), t.surface)` di atas `#FFFFFF`; border `Color.alphaBlend(accent.withValues(alpha: 0.38), t.line)`.
+    - **Peta Warna Aksen per Tile (`AppColorTokens`):**
+      - `Recovery time`: `null` → `t.muted`; `≤ 0.5 jam` → `t.accent`; `< 24 jam` → `t.pace`; `≥ 24 jam` → `t.z4`.
+      - `Readiness`: `t.readinessColor(status)` (`optimal` → `t.accent`, `cukup` → `t.warning`, `perlu_pulih` → `t.hr`, `null` → `t.muted`).
+      - `Training load`: `t.fatigue` (`#A78BFA` / `#7C3AED`).
+      - `Sleep score`: `sleepScore != null` → `t.z1` (`#7DD3FC` / `#0EA5E9`), `null` → `t.muted`.
+  - **Affordance Tap & Offline Cache:** Setiap tile dibungkus `InkWell` (`BorderRadius.circular(20)`) dengan ikon `Icons.info_outline` / chevron halus (`14 px`, `t.muted`) di pojok kanan atas sejajar label. Data `tileDetails` dari `GET /home/summary` ikut tersimpan di cache **Drift SQLite** (`HomeSummary` JSON cache) sehingga ke-4 Bottom Sheet Penjelasan tetap bisa dibuka saat offline.
 
 - **Implementasi Urutan Layar & Grafik Interaktif Tersinkron (`Detail Activity` — Hi-Fi Wave 1):**
   - Urutan komponen halaman mengikuti desain Hi-Fi Wave 1: `Ringkasan 3 Kolom` (`Jarak`, `Pace`, `Dampak`) → `Strip 4 Metrik Sekunder` (`Waktu`, `HR rata/maks`, `Elevasi`, `Cadence`) → `Peta Rute` (`maplibre_gl`) → `Kartu Dampak` (+ `nextPlannedSession` `"Besok: ..."`, chip `"Kenapa?"`, & chip `"Atur zona"`) → **3 Panel Grafik Terpisah** → `Bar Distribusi Zona (1 Baris)` (tetap menampilkan 5 label ringkas `Z1–Z5` dengan `Z5 = Z5a+Z5b+Z5c`; ketuk untuk membuka **Bottom Sheet Detail Zona** berisi **7 baris Friel `Z1–Z4, Z5a–Z5c`** dalam `bpm` bila `hr_zones` aktif & `isEstimated == false` dengan warna `--z5` bertingkat untuk `Z5a`/`Z5b`/`Z5c`, atau **5 baris `Z1–Z5`** dalam `/km` bila pace/fallback `Perkiraan`, lengkap dengan durasi `mm:ss`, persentase, nama/manfaat, penanda sumber zona, & shortcut `Atur zona`) → `Tabel 5 Lap Pertama (+ baris lipat "… N lap")` → `Akordeon Detail teknis & Penjelasan`.

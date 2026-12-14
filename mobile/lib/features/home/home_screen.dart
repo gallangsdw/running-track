@@ -161,6 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ],
             StatusTilesGrid(
               tiles: summary?.tiles,
+              tileDetails: summary?.tileDetails,
               prefs: summary?.homeTilePrefs,
             ),
             const SizedBox(height: 12),

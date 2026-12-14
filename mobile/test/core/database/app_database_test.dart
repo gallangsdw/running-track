@@ -108,7 +108,70 @@ void main() {
     );
     expect(parsed.latestActivitySplits, isEmpty);
     expect(parsed.modeTile.dailySuggestion, isNull);
+    expect(parsed.tileDetails, isNull);
     expect(parsed.recentActivities.first.displayTitle, 'Lari 8,0 km');
     expect(parsed.recentActivities.first.displayRunType, 'Lari');
+  });
+
+  test('HomeSummary menyimpan dan membaca tileDetails dari Drift cache untuk mode offline', () async {
+    final payloadWithDetails = {
+      'appMode': 'free',
+      'tiles': {
+        'recoveryHours': 14,
+        'readiness': {'score': 78, 'status': 'optimal', 'statusLabel': 'Optimal'},
+        'trainingLoad': {'todayLoad': 42, 'atl': 45, 'ctl': 44, 'tsb': -1},
+        'sleepScore': 84,
+      },
+      'tileDetails': {
+        'recovery': {
+          'baseHours': 18.0,
+          'hoursElapsed': 4.0,
+          'latestActivityId': 'a1',
+          'latestActivityTitle': 'Easy 8 km',
+          'latestLoad': 42,
+          'insight': 'Tubuh masih dalam fase pemulihan (±14 jam).',
+        },
+        'readiness': {
+          'score': 78,
+          'status': 'optimal',
+          'weightsUsed': {'tsb': 40, 'sleep': 30, 'rhr': 30},
+          'redistributed': false,
+          'insight': 'Kesiapan optimal.',
+        },
+        'trainingLoad': {
+          'todayLoad': 42,
+          'atl': 45,
+          'ctl': 44,
+          'tsb': -1,
+          'loadRatio': 0.93,
+          'formStatus': 'optimal',
+          'insight': 'Beban seimbang.',
+        },
+        'sleep': {
+          'score': 84,
+          'sleepSec': 27000,
+          'date': '2026-12-13',
+          'source': 'intervals_icu',
+          'recoveryEffectLabel': 'Mempercepat pulih (-10%)',
+          'insight': 'Kualitas tidur sangat baik (84).',
+        },
+      },
+      'modeTile': {'mode': 'free', 'weeklyDistanceM': 12000},
+      'recentActivities': <dynamic>[],
+      'syncStatus': {'intervalsConnected': true},
+    };
+
+    await db.saveHomeSummaryJson(jsonEncode(payloadWithDetails));
+    final cachedRaw = await db.getHomeSummaryJson();
+    expect(cachedRaw, isNotNull);
+
+    final parsed = HomeSummary.fromJson(
+      jsonDecode(cachedRaw!) as Map<String, dynamic>,
+    );
+    expect(parsed.tileDetails, isNotNull);
+    expect(parsed.tileDetails!.recovery?.latestActivityTitle, 'Easy 8 km');
+    expect(parsed.tileDetails!.readiness?.weightsUsed?.tsb, 40);
+    expect(parsed.tileDetails!.trainingLoad?.loadRatio, 0.93);
+    expect(parsed.tileDetails!.sleep?.sleepSec, 27000);
   });
 }

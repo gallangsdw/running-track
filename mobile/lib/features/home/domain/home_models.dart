@@ -598,6 +598,204 @@ class HomeSyncStatus {
   }
 }
 
+class RecoveryTileDetail {
+  const RecoveryTileDetail({
+    this.baseHours,
+    this.hoursElapsed,
+    this.latestActivityId,
+    this.latestActivityTitle,
+    this.latestLoad,
+    this.z4PlusZ5Min,
+    this.hrDriftPct,
+    this.sleepModifierPct,
+    this.insight,
+  });
+
+  final double? baseHours;
+  final double? hoursElapsed;
+  final String? latestActivityId;
+  final String? latestActivityTitle;
+  final double? latestLoad;
+  final double? z4PlusZ5Min;
+  final double? hrDriftPct;
+  final double? sleepModifierPct;
+  final String? insight;
+
+  factory RecoveryTileDetail.fromJson(Map<String, dynamic> json) {
+    return RecoveryTileDetail(
+      baseHours: (json['baseHours'] as num?)?.toDouble(),
+      hoursElapsed: (json['hoursElapsed'] as num?)?.toDouble(),
+      latestActivityId: json['latestActivityId'] as String?,
+      latestActivityTitle: json['latestActivityTitle'] as String?,
+      latestLoad: (json['latestLoad'] as num?)?.toDouble(),
+      z4PlusZ5Min: (json['z4PlusZ5Min'] as num?)?.toDouble(),
+      hrDriftPct: (json['hrDriftPct'] as num?)?.toDouble(),
+      sleepModifierPct: (json['sleepModifierPct'] as num?)?.toDouble(),
+      insight: json['insight'] as String?,
+    );
+  }
+}
+
+class ReadinessWeights {
+  const ReadinessWeights({
+    required this.tsb,
+    required this.sleep,
+    required this.rhr,
+  });
+
+  final int tsb;
+  final int sleep;
+  final int rhr;
+
+  factory ReadinessWeights.fromJson(Map<String, dynamic> json) {
+    return ReadinessWeights(
+      tsb: (json['tsb'] as num?)?.round() ?? 40,
+      sleep: (json['sleep'] as num?)?.round() ?? 30,
+      rhr: (json['rhr'] as num?)?.round() ?? 30,
+    );
+  }
+}
+
+class ReadinessTileDetail {
+  const ReadinessTileDetail({
+    this.score,
+    this.status,
+    this.tsb,
+    this.tsbScore,
+    this.sleepScore,
+    this.rhrToday,
+    this.rhrBaseline14d,
+    this.rhrDelta,
+    this.rhrScore,
+    this.weightsUsed,
+    this.redistributed = false,
+    this.insight,
+  });
+
+  final int? score;
+  final String? status;
+  final double? tsb;
+  final double? tsbScore;
+  final int? sleepScore;
+  final int? rhrToday;
+  final int? rhrBaseline14d;
+  final int? rhrDelta;
+  final double? rhrScore;
+  final ReadinessWeights? weightsUsed;
+  final bool redistributed;
+  final String? insight;
+
+  factory ReadinessTileDetail.fromJson(Map<String, dynamic> json) {
+    final rawWeights = json['weightsUsed'] as Map<String, dynamic>?;
+    return ReadinessTileDetail(
+      score: (json['score'] as num?)?.round(),
+      status: json['status'] as String?,
+      tsb: (json['tsb'] as num?)?.toDouble(),
+      tsbScore: (json['tsbScore'] as num?)?.toDouble(),
+      sleepScore: (json['sleepScore'] as num?)?.round(),
+      rhrToday: (json['rhrToday'] as num?)?.round(),
+      rhrBaseline14d: (json['rhrBaseline14d'] as num?)?.round(),
+      rhrDelta: (json['rhrDelta'] as num?)?.round(),
+      rhrScore: (json['rhrScore'] as num?)?.toDouble(),
+      weightsUsed:
+          rawWeights != null ? ReadinessWeights.fromJson(rawWeights) : null,
+      redistributed: json['redistributed'] == true,
+      insight: json['insight'] as String?,
+    );
+  }
+}
+
+class TrainingLoadTileDetail {
+  const TrainingLoadTileDetail({
+    required this.todayLoad,
+    required this.atl,
+    required this.ctl,
+    required this.tsb,
+    this.loadRatio,
+    this.formStatus,
+    this.insight,
+  });
+
+  final double todayLoad;
+  final double atl;
+  final double ctl;
+  final double tsb;
+  final double? loadRatio;
+  final String? formStatus;
+  final String? insight;
+
+  factory TrainingLoadTileDetail.fromJson(Map<String, dynamic> json) {
+    return TrainingLoadTileDetail(
+      todayLoad: (json['todayLoad'] as num?)?.toDouble() ?? 0,
+      atl: (json['atl'] as num?)?.toDouble() ?? 0,
+      ctl: (json['ctl'] as num?)?.toDouble() ?? 0,
+      tsb: (json['tsb'] as num?)?.toDouble() ?? 0,
+      loadRatio: (json['loadRatio'] as num?)?.toDouble(),
+      formStatus: json['formStatus'] as String?,
+      insight: json['insight'] as String?,
+    );
+  }
+}
+
+class SleepTileDetail {
+  const SleepTileDetail({
+    this.score,
+    this.sleepSec,
+    this.date,
+    this.source,
+    this.recoveryEffectLabel,
+    this.insight,
+  });
+
+  final int? score;
+  final int? sleepSec;
+  final String? date;
+  final String? source;
+  final String? recoveryEffectLabel;
+  final String? insight;
+
+  factory SleepTileDetail.fromJson(Map<String, dynamic> json) {
+    return SleepTileDetail(
+      score: (json['score'] as num?)?.round(),
+      sleepSec: (json['sleepSec'] as num?)?.round(),
+      date: json['date'] as String?,
+      source: json['source'] as String?,
+      recoveryEffectLabel: json['recoveryEffectLabel'] as String?,
+      insight: json['insight'] as String?,
+    );
+  }
+}
+
+class HomeTileDetails {
+  const HomeTileDetails({
+    this.recovery,
+    this.readiness,
+    this.trainingLoad,
+    this.sleep,
+  });
+
+  final RecoveryTileDetail? recovery;
+  final ReadinessTileDetail? readiness;
+  final TrainingLoadTileDetail? trainingLoad;
+  final SleepTileDetail? sleep;
+
+  factory HomeTileDetails.fromJson(Map<String, dynamic> json) {
+    final rawRec = json['recovery'] as Map<String, dynamic>?;
+    final rawRead = json['readiness'] as Map<String, dynamic>?;
+    final rawLoad = json['trainingLoad'] as Map<String, dynamic>?;
+    final rawSleep = json['sleep'] as Map<String, dynamic>?;
+    return HomeTileDetails(
+      recovery:
+          rawRec != null ? RecoveryTileDetail.fromJson(rawRec) : null,
+      readiness:
+          rawRead != null ? ReadinessTileDetail.fromJson(rawRead) : null,
+      trainingLoad:
+          rawLoad != null ? TrainingLoadTileDetail.fromJson(rawLoad) : null,
+      sleep: rawSleep != null ? SleepTileDetail.fromJson(rawSleep) : null,
+    );
+  }
+}
+
 class HomeSummary {
   const HomeSummary({
     required this.appMode,
@@ -607,6 +805,7 @@ class HomeSummary {
     this.latestActivitySplits = const [],
     required this.syncStatus,
     this.homeTilePrefs,
+    this.tileDetails,
   });
 
   final String appMode;
@@ -616,6 +815,7 @@ class HomeSummary {
   final List<LatestActivitySplit> latestActivitySplits;
   final HomeSyncStatus syncStatus;
   final HomeTilePrefs? homeTilePrefs;
+  final HomeTileDetails? tileDetails;
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) {
     final rawActivities =
@@ -623,6 +823,7 @@ class HomeSummary {
     final rawSplits =
         json['latestActivitySplits'] as List<dynamic>? ?? const [];
     final rawPrefs = json['homeTilePrefs'] as Map<String, dynamic>?;
+    final rawTileDetails = json['tileDetails'] as Map<String, dynamic>?;
     return HomeSummary(
       appMode: (json['appMode'] as String?) ?? 'free',
       tiles: HomeTiles.fromJson(
@@ -644,6 +845,9 @@ class HomeSummary {
       ),
       homeTilePrefs:
           rawPrefs != null ? HomeTilePrefs.fromJson(rawPrefs) : null,
+      tileDetails: rawTileDetails != null
+          ? HomeTileDetails.fromJson(rawTileDetails)
+          : null,
     );
   }
 }

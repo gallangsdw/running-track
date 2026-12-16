@@ -1083,11 +1083,15 @@ class _SessionTileCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         [
-                          if (session.targetDistanceM != null)
+                          if (session.targetDistanceM != null &&
+                              session.targetDistanceM! > 0)
                             formatDistanceKm(
                               session.targetDistanceM,
                               decimals: 1,
-                            ),
+                            )
+                          else if (session.targetDurationSec != null &&
+                              session.targetDurationSec! > 0)
+                            '${(session.targetDurationSec! / 60).round()} mnt',
                           if (session.targetPaceMinSec != null)
                             formatPace(session.targetPaceMinSec),
                         ].join(' · '),

@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { isRunningSport, mapSportType } from '../ingestion.utils';
+import { isSupportedSport, mapSportType } from '../ingestion.utils';
 import {
   DataProvider,
   ProviderCredentials,
@@ -163,7 +163,7 @@ export class IntervalsProvider implements DataProvider {
       }
 
       const sportType = mapSportType(item.type);
-      if (!isRunningSport(sportType) || !item.id) {
+      if (!isSupportedSport(sportType) || !item.id) {
         continue;
       }
 

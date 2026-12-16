@@ -68,6 +68,97 @@ export function analyzeActivityMetrics(
 
   const boundaries = resolveZoneBoundaries(config);
 
+  if (payload.sportType === 'Strength') {
+    let avgHr: number | null = payload.avgHr ? Math.round(payload.avgHr) : null;
+    let maxHr: number | null = payload.maxHr ? Math.round(payload.maxHr) : null;
+    let zoneSeconds: ZoneSecondsMap = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+    let hrtss: number | null = null;
+
+    if (hasStreamPoints && normalized.hasHeartRate) {
+      let hrSum = 0;
+      let hrCount = 0;
+      let maxHrStream = 0;
+      const stationaryMask = normalized.timeSec.map(() => true);
+      for (let t = 0; t < normalized.timeSec.length; t += 1) {
+        const h = normalized.hr[t];
+        if (h !== null && h > 0) {
+          hrSum += h;
+          hrCount += 1;
+          if (h > maxHrStream) maxHrStream = h;
+        }
+      }
+      if (hrCount > 0) avgHr = Math.round(hrSum / hrCount);
+      if (maxHrStream > 0) maxHr = Math.round(maxHrStream);
+
+      const hrZoneResult = computeZoneSeconds(
+        { ...normalized, movingMask: stationaryMask },
+        {
+          ...config,
+          zoneModel: 'hr_zones',
+        },
+      );
+      zoneSeconds = hrZoneResult.zoneSeconds;
+      const hrTssResult = computeHrTssAndTrimp(
+        normalized.hr,
+        stationaryMask,
+        {
+          restingHr: boundaries.restingHr,
+          hrMax: boundaries.hrMax,
+          lthr: boundaries.lthr,
+          sex: config.sexForTrimp,
+        },
+      );
+      hrtss = hrTssResult?.hrTss ?? null;
+    } else if (avgHr && avgHr > 0) {
+      const matchedZone =
+        boundaries.hrZones.find(
+          (z) => z.maxHr === null || avgHr! <= z.maxHr,
+        )?.zone ?? 'z2';
+      zoneSeconds[matchedZone] = movingSec;
+      const lthrRatio = boundaries.lthr > 0 ? avgHr / boundaries.lthr : 0.7;
+      hrtss = Math.round((movingSec / 3600) * Math.pow(lthrRatio, 2) * 100 * 100) / 100;
+    }
+
+    const effectiveHrtss =
+      hrtss ?? Math.round((movingSec / 3600) * 45 * 100) / 100;
+    const z4PlusZ5Min = (zoneSeconds.z4 + zoneSeconds.z5) / 60;
+    const recoveryHours = computeRecoveryHours({
+      load: effectiveHrtss,
+      z4PlusZ5Min,
+    });
+    const columnarStream = toColumnarStream(normalized);
+    const streamPreview = buildLttbStreamPreview(columnarStream, 450);
+
+    return {
+      normalized,
+      columnarStream,
+      streamPreview,
+      elapsedSec,
+      movingSec,
+      distanceM: 0,
+      avgPaceSec: null,
+      gapSec: null,
+      ngpSec: null,
+      ngpMps: null,
+      intensityFactor: null,
+      avgHr,
+      maxHr,
+      avgCadence: null,
+      elevGainM: null,
+      rtss: 0,
+      hrtss: effectiveHrtss,
+      hrDriftPct: null,
+      efficiencyFactor: null,
+      isAerobicEfEligible: false,
+      driftStartKm: null,
+      zoneSeconds,
+      boundaries,
+      isEstimated: hrtss === null,
+      recoveryHours,
+      detectedPbs: [],
+    };
+  }
+
   if (!hasStreamPoints) {
     // Fallback untuk aktivitas tanpa stream per detik
     const avgVelocityMps = distanceM > 0 ? distanceM / movingSec : 0;

@@ -123,5 +123,53 @@ describe('Plan Engine — auto-match', () => {
     // Both score 0.90; tie-break sorts by activityId ascending -> 'a-act'
     expect(raceRes.linkedActivityId).toBe('a-act');
     expect(raceRes.extraActivityIds).toEqual(['b-act']);
+
+    // Strength activity hanya boleh match ke sesi strength, tidak ke sesi lari
+    const runDayRes = resolveDayActivityMatches(
+      {
+        id: 's-easy',
+        sessionType: 'easy',
+        targetDistanceM: 6000,
+        targetDurationSec: 2400,
+      },
+      [
+        {
+          id: 'act-strength',
+          sportType: 'Strength',
+          distanceM: 0,
+          movingSec: 2400,
+          zoneSeconds: { z1: 1200, z2: 1200, z3: 0, z4: 0, z5: 0 },
+        },
+      ],
+    );
+    expect(runDayRes.linkedActivityId).toBeNull();
+    expect(runDayRes.extraActivityIds).toEqual(['act-strength']);
+
+    const strengthDayRes = resolveDayActivityMatches(
+      {
+        id: 's-strength',
+        sessionType: 'strength',
+        targetDistanceM: null,
+        targetDurationSec: 2400,
+      },
+      [
+        {
+          id: 'act-run',
+          sportType: 'Run',
+          distanceM: 5000,
+          movingSec: 1800,
+          zoneSeconds: null,
+        },
+        {
+          id: 'act-strength-2',
+          sportType: 'Strength',
+          distanceM: 0,
+          movingSec: 2300,
+          zoneSeconds: { z1: 900, z2: 1200, z3: 200, z4: 0, z5: 0 },
+        },
+      ],
+    );
+    expect(strengthDayRes.linkedActivityId).toBe('act-strength-2');
+    expect(strengthDayRes.extraActivityIds).toEqual(['act-run']);
   });
 });

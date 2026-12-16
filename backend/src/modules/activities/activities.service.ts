@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, ne, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
   activities,
@@ -78,6 +78,7 @@ export class ActivitiesService {
         and(
           eq(activities.userId, userId),
           gte(activities.startedAt, thirtyDaysAgo),
+          ne(activities.sportType, 'Strength'),
         ),
       );
     const valid = recent30d
@@ -102,6 +103,7 @@ export class ActivitiesService {
         id: activities.id,
         externalSource: activities.externalSource,
         externalId: activities.externalId,
+        sportType: activities.sportType,
         storedTitle: activities.title,
         startedAt: activities.startedAt,
         distanceM: activities.distanceM,
@@ -201,6 +203,7 @@ export class ActivitiesService {
         ? plannedById.get(row.plannedSessionId)
         : undefined;
       const resolved = resolveRunTypeAndTitle({
+        sportType: row.sportType,
         matchStatus: row.matchStatus,
         plannedSessionType: linkedSession?.sessionType ?? null,
         plannedSessionTitle: linkedSession?.title ?? null,
@@ -308,6 +311,7 @@ export class ActivitiesService {
 
     const rtssVal = activity.rtss !== null ? Number(activity.rtss) : null;
     const resolved = resolveRunTypeAndTitle({
+      sportType: activity.sportType,
       matchStatus: activity.matchStatus,
       plannedSessionType: plannedRow[0]?.sessionType ?? null,
       plannedSessionTitle: plannedRow[0]?.title ?? null,

@@ -79,7 +79,13 @@ export class PlanService {
     const recent = await db
       .select({ distanceM: activities.distanceM })
       .from(activities)
-      .where(and(eq(activities.userId, userId), gte(activities.startedAt, since)));
+      .where(
+        and(
+          eq(activities.userId, userId),
+          gte(activities.startedAt, since),
+          ne(activities.sportType, 'Strength'),
+        ),
+      );
 
     const minByEventKm =
       eventDistanceM && eventDistanceM >= 21_000
@@ -105,6 +111,7 @@ export class PlanService {
       trainingDaysPerWeek?: number;
       longRunDayOfWeek?: number;
       initialWeeklyVolumeKm?: number;
+      includeStrength?: boolean;
     },
   ) {
     const db = this.databaseService.db;
@@ -150,6 +157,7 @@ export class PlanService {
       lthr: settings?.lthr ?? null,
       hrMax: settings?.hrMax ?? null,
       vdot: settings?.vdot ? Number(settings.vdot) : null,
+      includeStrength: dto.includeStrength ?? true,
     };
   }
 
@@ -165,6 +173,7 @@ export class PlanService {
       trainingDaysPerWeek?: number;
       longRunDayOfWeek?: number;
       initialWeeklyVolumeKm?: number;
+      includeStrength?: boolean;
     },
   ) {
     const input = await this.buildBlockGenerationInput(userId, dto);
@@ -971,6 +980,7 @@ export class PlanService {
         db
           .select({
             id: activities.id,
+            sportType: activities.sportType,
             distanceM: activities.distanceM,
             movingSec: activities.movingSec,
             zoneSeconds: activities.zoneSeconds,

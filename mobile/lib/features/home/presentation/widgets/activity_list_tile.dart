@@ -69,7 +69,9 @@ class ActivityListTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatDistanceKm(activity.distanceM, decimals: 1),
+                    activity.isStrength
+                        ? formatDuration(activity.movingSec)
+                        : formatDistanceKm(activity.distanceM, decimals: 1),
                     style: AppTheme.tabularNums(
                       const TextStyle(
                         fontSize: 15.5,
@@ -79,7 +81,11 @@ class ActivityListTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    formatPace(activity.avgPaceSec),
+                    activity.isStrength
+                        ? (activity.avgHr != null
+                            ? '${activity.avgHr} bpm'
+                            : 'Strength')
+                        : formatPace(activity.avgPaceSec),
                     style: AppTheme.tabularNums(
                       TextStyle(
                         color: t.muted,

@@ -29,6 +29,13 @@
       "when": 1796555506515,
       "tag": "0003_spotty_dreadnoughts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797434944901,
+      "tag": "0004_new_blue_blade",
+      "breakpoints": true
     }
   ]
 }

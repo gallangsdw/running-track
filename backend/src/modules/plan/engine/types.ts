@@ -15,6 +15,7 @@ export type SessionType =
   | 'threshold'
   | 'interval'
   | 'long'
+  | 'strength'
   | 'rest'
   | 'race';
 
@@ -65,6 +66,7 @@ export interface GenerateTrainingBlockInput {
   lthr?: number | null;
   hrMax?: number | null;
   vdot?: number | null;
+  includeStrength?: boolean;
 }
 
 export interface WeeklyVolumeSummary {
@@ -92,6 +94,7 @@ export interface GeneratedTrainingBlock {
 
 export interface MatchCandidateActivity {
   id: string;
+  sportType?: string | null;
   distanceM: number;
   movingSec: number;
   zoneSeconds: ZoneSecondsMap | null;

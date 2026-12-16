@@ -27,6 +27,7 @@ export const previewBlockSchema = z.object({
   trainingDaysPerWeek: z.number().int().min(3).max(7).default(4),
   longRunDayOfWeek: z.number().int().min(0).max(6).default(0),
   initialWeeklyVolumeKm: z.number().min(5).max(300).optional(),
+  includeStrength: z.boolean().optional(),
 });
 
 export const createBlockSchema = previewBlockSchema.extend({
@@ -95,6 +96,9 @@ export class PreviewBlockDto {
 
   @ApiPropertyOptional({ type: Number, example: 35 })
   initialWeeklyVolumeKm?: number;
+
+  @ApiPropertyOptional({ type: Boolean, example: true })
+  includeStrength?: boolean;
 }
 
 export class CreateBlockDto extends PreviewBlockDto {

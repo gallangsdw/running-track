@@ -312,8 +312,10 @@ class _TopSummaryRow extends StatelessWidget {
           Expanded(
             flex: 4,
             child: _TopCol(
-              value: formatDistanceKm(detail.distanceM, decimals: 1),
-              label: 'Jarak',
+              value: detail.isStrength
+                  ? formatDuration(detail.movingSec)
+                  : formatDistanceKm(detail.distanceM, decimals: 1),
+              label: detail.isStrength ? 'Durasi' : 'Jarak',
               valueStyle: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -323,10 +325,12 @@ class _TopSummaryRow extends StatelessWidget {
           Expanded(
             flex: 4,
             child: _TopCol(
-              value: formatPace(detail.avgPaceSec),
-              label: 'Pace',
+              value: detail.isStrength
+                  ? (detail.avgHr != null ? '${detail.avgHr} bpm' : '—')
+                  : formatPace(detail.avgPaceSec),
+              label: detail.isStrength ? 'HR Rata' : 'Pace',
               valueStyle: TextStyle(
-                color: t.pace,
+                color: detail.isStrength ? t.hr : t.pace,
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
               ),

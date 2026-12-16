@@ -26,6 +26,8 @@ function getTargetZoneKeys(sessionType: SessionType): Array<keyof ZoneSecondsMap
       return ['z4', 'z5'];
     case 'race':
       return ['z3', 'z4', 'z5'];
+    case 'strength':
+      return ['z1', 'z2', 'z3'];
     case 'rest':
     default:
       return ['z1'];
@@ -65,9 +67,10 @@ export function computeMatchScore(
     }
   }
 
-  const score = round4(
-    0.5 * distanceFit + 0.3 * durationFit + 0.2 * zoneFit,
-  );
+  const score =
+    session.sessionType === 'strength'
+      ? round4(0.7 * durationFit + 0.3 * zoneFit)
+      : round4(0.5 * distanceFit + 0.3 * durationFit + 0.2 * zoneFit);
 
   return {
     activityId: activity.id,
@@ -103,7 +106,20 @@ export function resolveDayActivityMatches(
     };
   }
 
-  const scores = candidates
+  const eligibleCandidates = candidates.filter((c) => {
+    const isStrengthAct = c.sportType === 'Strength';
+    return session.sessionType === 'strength' ? isStrengthAct : !isStrengthAct;
+  });
+
+  if (eligibleCandidates.length === 0) {
+    return {
+      linkedActivityId: null,
+      extraActivityIds: candidates.map((c) => c.id),
+      scores: [],
+    };
+  }
+
+  const scores = eligibleCandidates
     .map((candidate) => computeMatchScore(candidate, session))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
@@ -111,7 +127,12 @@ export function resolveDayActivityMatches(
     });
 
   const linkedActivityId = scores[0].activityId;
-  const extraActivityIds = scores.slice(1).map((s) => s.activityId);
+  const extraActivityIds = [
+    ...scores.slice(1).map((s) => s.activityId),
+    ...candidates
+      .filter((c) => c.id !== linkedActivityId && !eligibleCandidates.some((e) => e.id === c.id))
+      .map((c) => c.id),
+  ];
 
   return {
     linkedActivityId,

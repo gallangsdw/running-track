@@ -4,7 +4,7 @@ export type ExternalSource =
   | 'health_connect'
   | 'huawei_direct';
 
-export type SportType = 'Run' | 'TrailRun' | 'VirtualRun' | 'Other';
+export type SportType = 'Run' | 'TrailRun' | 'VirtualRun' | 'Strength' | 'Other';
 
 export interface RawLap {
   lapIndex: number;

@@ -223,7 +223,9 @@ export class MetricsService {
 
     for (const row of activityRows) {
       const dateKey = row.startedAt.toISOString().slice(0, 10);
-      const load = Number(row.rtss ?? row.hrtss ?? 0);
+      const rtssNum = row.rtss !== null ? Number(row.rtss) : 0;
+      const hrtssNum = row.hrtss !== null ? Number(row.hrtss) : 0;
+      const load = rtssNum > 0 ? rtssNum : hrtssNum;
       dailyLoadMap.set(dateKey, (dailyLoadMap.get(dateKey) ?? 0) + load);
       const list = activitiesByDate.get(dateKey) ?? [];
       list.push(row);

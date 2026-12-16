@@ -172,6 +172,7 @@ class LatestActivitySplit {
 class ActivitySummaryItem {
   const ActivitySummaryItem({
     required this.id,
+    this.sportType = 'Run',
     this.title,
     this.runTypeLabel,
     required this.startedAt,
@@ -188,6 +189,7 @@ class ActivitySummaryItem {
   });
 
   final String id;
+  final String sportType;
   final String? title;
   final String? runTypeLabel;
   final DateTime startedAt;
@@ -202,7 +204,10 @@ class ActivitySummaryItem {
   final ImpactAnalysis? impactAnalysis;
   final List<String> pbBadges;
 
+  bool get isStrength => sportType == 'Strength';
+
   String get displayRunType {
+    if (isStrength) return 'Strength';
     final t = runTypeLabel?.trim();
     if (t != null && t.isNotEmpty) return t;
     return 'Lari';
@@ -211,6 +216,7 @@ class ActivitySummaryItem {
   String get displayTitle {
     final t = title?.trim();
     if (t != null && t.isNotEmpty) return t;
+    if (isStrength) return 'Strength Training';
     final rt = runTypeLabel?.trim();
     if (rt != null && rt.isNotEmpty) {
       return '$rt ${formatDistanceNumber(distanceM, decimals: 1)} km';
@@ -223,6 +229,7 @@ class ActivitySummaryItem {
     final rawPbs = json['pbBadges'] as List<dynamic>? ?? const [];
     return ActivitySummaryItem(
       id: json['id'] as String,
+      sportType: (json['sportType'] as String?) ?? 'Run',
       title: json['title'] as String?,
       runTypeLabel: json['runTypeLabel'] as String?,
       startedAt: DateTime.parse(json['startedAt'].toString()),
@@ -242,6 +249,7 @@ class ActivitySummaryItem {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'sportType': sportType,
         if (title != null) 'title': title,
         if (runTypeLabel != null) 'runTypeLabel': runTypeLabel,
         'startedAt': startedAt.toIso8601String(),

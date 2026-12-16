@@ -1,0 +1,1 @@
+ALTER TABLE "activities" ADD COLUMN "sport_type" text DEFAULT 'Run' NOT NULL;

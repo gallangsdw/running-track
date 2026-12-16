@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:running_track/core/theme/app_theme.dart';
+import 'package:running_track/core/theme/app_tokens.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
 import 'package:running_track/features/home/presentation/widgets/status_tiles_grid.dart';
 
@@ -79,7 +80,7 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  testWidgets('StatusTilesGrid merender gradasi tipis di Dark & Light mode beserta ikon info',
+  testWidgets('StatusTilesGrid merender warna solid & teks putih di Dark & Light mode beserta ikon info',
       (tester) async {
     for (final theme in [AppTheme.dark(), AppTheme.light()]) {
       await tester.pumpWidget(
@@ -110,12 +111,109 @@ void main() {
 
       final inkWidgets = tester.widgetList<Ink>(find.byType(Ink)).toList();
       expect(inkWidgets.length, 4);
-      for (final ink in inkWidgets) {
-        final dec = ink.decoration as BoxDecoration;
-        expect(dec.gradient, isA<LinearGradient>());
-        expect(dec.border, isNotNull);
+      final expectedColors = [
+        const Color(0xFF1D4ED8), // Recovery 18 jam
+        const Color(0xFFB45309), // Readiness cukup
+        const Color(0xFF6D28D9), // Training load
+        const Color(0xFF0369A1), // Sleep score
+      ];
+      for (var i = 0; i < inkWidgets.length; i++) {
+        final dec = inkWidgets[i].decoration as BoxDecoration;
+        expect(dec.gradient, isNull);
+        expect(dec.color, expectedColors[i]);
+        final border = dec.border as Border;
+        expect(border.top.color, Colors.white.withValues(alpha: 0.16));
+      }
+
+      for (final valueText in ['18 jam', 'Cukup', '48 / 52', '82']) {
+        final text = tester.widget<Text>(find.text(valueText));
+        expect(text.style?.color, Colors.white);
+      }
+
+      for (final labelText in [
+        'Recovery time',
+        'Readiness',
+        'Training load',
+        'Sleep score',
+      ]) {
+        final text = tester.widget<Text>(find.text(labelText));
+        expect(text.style?.color, Colors.white.withValues(alpha: 0.88));
+      }
+
+      for (final icon in tester
+          .widgetList<Icon>(find.byIcon(Icons.info_outline_rounded))) {
+        expect(icon.color, Colors.white.withValues(alpha: 0.88));
       }
     }
+  });
+
+  testWidgets('StatusTilesGrid memetakan warna solid sesuai status Recovery & Readiness',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(16),
+            child: StatusTilesGrid(
+              tiles: HomeTiles(
+                recoveryHours: 0,
+                readiness: HomeReadinessTile(
+                  score: 88,
+                  status: 'optimal',
+                  statusLabel: 'Optimal',
+                ),
+                trainingLoad: HomeTrainingLoadTile(
+                  todayLoad: 48,
+                  atl: 52.4,
+                  ctl: 47.9,
+                  tsb: -4.5,
+                ),
+                sleepScore: null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    var inks = tester.widgetList<Ink>(find.byType(Ink)).toList();
+    expect((inks[0].decoration as BoxDecoration).color, const Color(0xFF15803D));
+    expect((inks[1].decoration as BoxDecoration).color, const Color(0xFF15803D));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(16),
+            child: StatusTilesGrid(
+              tiles: HomeTiles(
+                recoveryHours: 28,
+                readiness: HomeReadinessTile(
+                  score: 35,
+                  status: 'perlu_pulih',
+                  statusLabel: 'Perlu pulih',
+                ),
+                trainingLoad: HomeTrainingLoadTile(
+                  todayLoad: 48,
+                  atl: 52.4,
+                  ctl: 47.9,
+                  tsb: -4.5,
+                ),
+                sleepScore: null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    inks = tester.widgetList<Ink>(find.byType(Ink)).toList();
+    expect((inks[0].decoration as BoxDecoration).color, const Color(0xFFC2410C));
+    expect((inks[1].decoration as BoxDecoration).color, const Color(0xFFB91C1C));
   });
 
   testWidgets('Tap masing-masing dari 4 tile membuka Bottom Sheet penjelasan yang sesuai',
@@ -195,6 +293,28 @@ void main() {
 
     expect(find.text('—'), findsNWidgets(3));
     expect(find.text('— / —'), findsOneWidget);
+
+    final t = AppTheme.dark().extension<AppColorTokens>()!;
+    final inkWidgets = tester.widgetList<Ink>(find.byType(Ink)).toList();
+    expect(inkWidgets.length, 4);
+    for (final ink in inkWidgets) {
+      final dec = ink.decoration as BoxDecoration;
+      expect(dec.gradient, isNull);
+      expect(dec.color, t.surface2);
+      final border = dec.border as Border;
+      expect(border.top.color, t.line);
+    }
+
+    for (final labelText in [
+      'Recovery time',
+      'Readiness',
+      'Training load',
+      'Sleep score',
+    ]) {
+      final text = tester.widget<Text>(find.text(labelText));
+      expect(text.style?.color, t.muted);
+    }
+    expect(tester.widget<Text>(find.text('— / —')).style?.color, t.muted);
 
     await tester.tap(find.text('Sleep score'));
     await tester.pumpAndSettle();

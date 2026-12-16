@@ -137,4 +137,38 @@ describe('analyzeActivityMetrics', () => {
     expect(res.zoneSeconds.z2).toBe(durationSec);
     expect(res.zoneSeconds.z5).toBe(0);
   });
+
+  it('computes HR-based load and clears pace/distance/PB fields for Strength activities', () => {
+    const durationSec = 2400;
+    const time = Array.from({ length: durationSec }, (_, i) => i);
+    const heartrate = time.map(() => 135);
+
+    const res = analyzeActivityMetrics(
+      {
+        externalId: 'strength-1',
+        source: 'intervals_icu',
+        startedAt: new Date('2026-12-03T07:00:00Z'),
+        elapsedSec: durationSec,
+        movingSec: durationSec,
+        distanceM: 0,
+        sportType: 'Strength',
+        hasHeartRate: true,
+        laps: [],
+        streams: { time, heartrate },
+      },
+      {
+        zoneModel: 'hr_zones',
+        thresholdPaceSec: 300,
+        lthr: 170,
+        hrMax: 190,
+      },
+    );
+
+    expect(res.distanceM).toBe(0);
+    expect(res.avgPaceSec).toBeNull();
+    expect(res.detectedPbs).toEqual([]);
+    expect(res.rtss).toBe(0);
+    expect(res.hrtss).toBeGreaterThan(0);
+    expect(res.avgHr).toBe(135);
+  });
 });

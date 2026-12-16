@@ -6,7 +6,7 @@ import AdmZip from 'adm-zip';
 import { XMLParser } from 'fast-xml-parser';
 import {
   haversineDistanceM,
-  isRunningSport,
+  isSupportedSport,
   mapSportType,
 } from '../ingestion.utils';
 import {
@@ -164,7 +164,7 @@ export class FileImportProvider {
     const sportType = mapSportType(
       session?.sport ? String(session.sport) : 'Run',
     );
-    if (!isRunningSport(sportType)) {
+    if (!isSupportedSport(sportType)) {
       return null;
     }
 
@@ -331,7 +331,7 @@ export class FileImportProvider {
       const sportType = mapSportType(
         typeof act['@_Sport'] === 'string' ? act['@_Sport'] : 'Run',
       );
-      if (!isRunningSport(sportType)) {
+      if (!isSupportedSport(sportType)) {
         return;
       }
 
@@ -505,7 +505,7 @@ export class FileImportProvider {
     }
 
     const sportType = mapSportType(tracks[0]?.type ?? 'Run');
-    if (!isRunningSport(sportType)) {
+    if (!isSupportedSport(sportType)) {
       return null;
     }
 

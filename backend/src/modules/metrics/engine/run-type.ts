@@ -7,9 +7,11 @@ export type RunTypeLabel =
   | 'Threshold'
   | 'Interval'
   | 'Long Run'
-  | 'Race';
+  | 'Race'
+  | 'Strength';
 
 export interface ResolveRunTypeAndTitleInput {
+  sportType?: string | null;
   matchStatus?: string | null;
   plannedSessionType?: string | null;
   plannedSessionTitle?: string | null;
@@ -33,6 +35,7 @@ const LINKED_SESSION_LABEL_MAP: Record<string, RunTypeLabel> = {
   threshold: 'Threshold',
   long: 'Long Run',
   easy: 'Easy',
+  strength: 'Strength',
 };
 
 const GENERIC_TITLES = new Set([
@@ -69,6 +72,9 @@ function computeCoefficientOfVariation(values: number[]): number {
 export function resolveRunTypeLabel(
   input: ResolveRunTypeAndTitleInput,
 ): RunTypeLabel {
+  if (input.sportType === 'Strength') {
+    return 'Strength';
+  }
   if (
     input.matchStatus === 'linked' &&
     input.plannedSessionType &&
@@ -189,6 +195,13 @@ export function resolveRunTypeAndTitle(
     return {
       runTypeLabel,
       title: storedTrimmed,
+    };
+  }
+
+  if (runTypeLabel === 'Strength') {
+    return {
+      runTypeLabel,
+      title: hasCustomStoredTitle ? storedTrimmed : 'Strength Training',
     };
   }
 

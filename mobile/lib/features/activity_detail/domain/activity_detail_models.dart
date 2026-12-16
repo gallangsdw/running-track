@@ -307,6 +307,7 @@ class ZoneBoundaries {
 class ActivityDetail {
   const ActivityDetail({
     required this.id,
+    this.sportType = 'Run',
     this.title,
     this.runTypeLabel,
     required this.startedAt,
@@ -339,6 +340,7 @@ class ActivityDetail {
   });
 
   final String id;
+  final String sportType;
   final String? title;
   final String? runTypeLabel;
   final DateTime startedAt;
@@ -369,7 +371,10 @@ class ActivityDetail {
   final List<ActivityLap> laps;
   final List<GearOption> gears;
 
+  bool get isStrength => sportType == 'Strength';
+
   String get displayRunType {
+    if (isStrength) return 'Strength';
     final rt = runTypeLabel?.trim();
     if (rt != null && rt.isNotEmpty) return rt;
     final t = title?.trim();
@@ -389,6 +394,7 @@ class ActivityDetail {
 
     return ActivityDetail(
       id: json['id'] as String,
+      sportType: (json['sportType'] as String?) ?? 'Run',
       title: json['title'] as String?,
       runTypeLabel: json['runTypeLabel'] as String?,
       startedAt: DateTime.parse(json['startedAt'].toString()),

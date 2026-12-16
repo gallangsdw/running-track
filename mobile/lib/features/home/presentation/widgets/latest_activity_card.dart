@@ -94,15 +94,17 @@ class LatestActivityCard extends StatelessWidget {
               ),
               const SizedBox(height: 14),
 
-              // 2. 3 Kolom Metrik: Jarak -> Pace -> Waktu
+              // 2. 3 Kolom Metrik: Jarak -> Pace -> Waktu (atau Durasi -> HR -> Tipe untuk Strength)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
                     flex: 5,
                     child: _MetricColumn(
-                      value: formatDistanceKm(activity.distanceM),
-                      label: 'Jarak',
+                      value: activity.isStrength
+                          ? formatDuration(activity.movingSec)
+                          : formatDistanceKm(activity.distanceM),
+                      label: activity.isStrength ? 'Durasi' : 'Jarak',
                       valueStyle: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
@@ -112,10 +114,14 @@ class LatestActivityCard extends StatelessWidget {
                   Expanded(
                     flex: 5,
                     child: _MetricColumn(
-                      value: formatPace(activity.avgPaceSec),
-                      label: 'Pace',
+                      value: activity.isStrength
+                          ? (activity.avgHr != null
+                              ? '${activity.avgHr} bpm'
+                              : '—')
+                          : formatPace(activity.avgPaceSec),
+                      label: activity.isStrength ? 'HR Rata' : 'Pace',
                       valueStyle: TextStyle(
-                        color: t.pace,
+                        color: activity.isStrength ? t.hr : t.pace,
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
                       ),
@@ -124,8 +130,10 @@ class LatestActivityCard extends StatelessWidget {
                   Expanded(
                     flex: 3,
                     child: _MetricColumn(
-                      value: formatDurationClock(activity.movingSec),
-                      label: 'Waktu',
+                      value: activity.isStrength
+                          ? 'Strength'
+                          : formatDurationClock(activity.movingSec),
+                      label: activity.isStrength ? 'Tipe' : 'Waktu',
                       valueStyle: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,

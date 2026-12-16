@@ -10,6 +10,7 @@ export type PlannedSessionType =
   | 'threshold'
   | 'interval'
   | 'long'
+  | 'strength'
   | 'rest'
   | 'race';
 
@@ -83,6 +84,13 @@ function resolveTargetZones(sessionType: PlannedSessionType): {
         label: 'Z3–Z5 (Race Effort)',
         targetKeys: ['z3', 'z4', 'z5'],
         aboveKeys: [],
+        expectedShare: 0.7,
+      };
+    case 'strength':
+      return {
+        label: 'Z1–Z3 (Strength / Neuromuscular)',
+        targetKeys: ['z1', 'z2', 'z3'],
+        aboveKeys: ['z5'],
         expectedShare: 0.7,
       };
     case 'rest':

@@ -128,6 +128,7 @@ export const activities = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     externalSource: text('external_source').notNull(), // 'intervals_icu' | 'file_import' | 'health_connect'
     externalId: text('external_id').notNull(),
+    sportType: text('sport_type').notNull().default('Run'), // 'Run' | 'TrailRun' | 'VirtualRun' | 'Strength'
     title: text('title'),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     distanceM: doublePrecision('distance_m').notNull(),

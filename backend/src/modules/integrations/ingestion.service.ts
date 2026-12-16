@@ -17,7 +17,7 @@ import {
   toColumnarStream,
 } from '../metrics/engine/stream-normalizer';
 import { PlanService } from '../plan/plan.service';
-import { isFuzzyDuplicate } from './ingestion.utils';
+import { isFuzzyDuplicate, isRunningSport, isStrengthSport } from './ingestion.utils';
 import {
   RawActivityPayload,
   RawStreams,
@@ -166,6 +166,7 @@ export class IngestionService {
           await db
             .update(activities)
             .set({
+              sportType: payload.sportType,
               title: fuzzyMatch.title ?? payload.title ?? null,
               avgPaceSec: metrics.avgPaceSec,
               gapSec: metrics.gapSec,
@@ -193,12 +194,14 @@ export class IngestionService {
             })
             .where(eq(activities.id, fuzzyMatch.id));
 
-          await this.metricsService.upsertDetectedPbs(
-            userId,
-            fuzzyMatch.id,
-            payload.startedAt,
-            metrics.detectedPbs,
-          );
+          if (!isStrengthSport(payload.sportType)) {
+            await this.metricsService.upsertDetectedPbs(
+              userId,
+              fuzzyMatch.id,
+              payload.startedAt,
+              metrics.detectedPbs,
+            );
+          }
           processedActivityIds.push(fuzzyMatch.id);
           driftStartKmByActivityId.set(fuzzyMatch.id, metrics.driftStartKm);
           enriched += 1;
@@ -226,6 +229,7 @@ export class IngestionService {
             userId,
             externalSource: payload.source,
             externalId: payload.externalId,
+            sportType: payload.sportType,
             title: payload.title ?? null,
             startedAt: payload.startedAt,
             distanceM: metrics.distanceM,
@@ -255,8 +259,9 @@ export class IngestionService {
           });
 
           const shouldFallbackToKmSplits =
-            payload.laps.length === 0 ||
-            (payload.laps.length === 1 && metrics.distanceM > 1200);
+            isRunningSport(payload.sportType) &&
+            (payload.laps.length === 0 ||
+              (payload.laps.length === 1 && metrics.distanceM > 1200));
           const generatedSplits = shouldFallbackToKmSplits
             ? buildKmSplitsFromStream(metrics.normalized, {
                 targetDistanceM: metrics.distanceM,
@@ -281,17 +286,21 @@ export class IngestionService {
           }
         });
 
-        await this.metricsService.upsertDetectedPbs(
-          userId,
-          activityId,
-          payload.startedAt,
-          metrics.detectedPbs,
-        );
+        if (!isStrengthSport(payload.sportType)) {
+          await this.metricsService.upsertDetectedPbs(
+            userId,
+            activityId,
+            payload.startedAt,
+            metrics.detectedPbs,
+          );
+        }
         processedActivityIds.push(activityId);
-        newlyInsertedForGear.push({
-          id: activityId,
-          distanceM: metrics.distanceM,
-        });
+        if (isRunningSport(payload.sportType)) {
+          newlyInsertedForGear.push({
+            id: activityId,
+            distanceM: metrics.distanceM,
+          });
+        }
         driftStartKmByActivityId.set(activityId, metrics.driftStartKm);
         inserted += 1;
       } catch (error) {

@@ -4,6 +4,8 @@ import {
   buildStreamPreview,
   isFuzzyDuplicate,
   isRunningSport,
+  isStrengthSport,
+  isSupportedSport,
   mapSportType,
   splitDateRanges,
 } from './ingestion.utils';
@@ -67,5 +69,11 @@ describe('ingestion.utils', () => {
     expect(isRunningSport(mapSportType('Run'))).toBe(true);
     expect(isRunningSport(mapSportType('TrailRun'))).toBe(true);
     expect(isRunningSport(mapSportType('Ride'))).toBe(false);
+
+    expect(mapSportType('WeightTraining')).toBe('Strength');
+    expect(mapSportType('strength_training')).toBe('Strength');
+    expect(isStrengthSport(mapSportType('WeightTraining'))).toBe(true);
+    expect(isSupportedSport(mapSportType('WeightTraining'))).toBe(true);
+    expect(isSupportedSport(mapSportType('Ride'))).toBe(false);
   });
 });

@@ -33,6 +33,23 @@ export function isFuzzyDuplicate(
   return distDiffRatio <= FUZZY_DISTANCE_RATIO;
 }
 
+const STRENGTH_SPORT_TYPES = new Set([
+  'weighttraining',
+  'weight_training',
+  'weight training',
+  'strength',
+  'strength_training',
+  'strength training',
+  'workout',
+  'crossfit',
+  'core',
+  'core_training',
+  'core training',
+  'functional_strength',
+  'traditional_strength_training',
+  'gym',
+]);
+
 export function mapSportType(raw?: string | null): SportType {
   const normalized = (raw ?? '').trim().toLowerCase();
   if (normalized === 'run' || normalized === 'running') {
@@ -49,6 +66,9 @@ export function mapSportType(raw?: string | null): SportType {
   ) {
     return 'VirtualRun';
   }
+  if (STRENGTH_SPORT_TYPES.has(normalized)) {
+    return 'Strength';
+  }
   return 'Other';
 }
 
@@ -58,6 +78,14 @@ export function isRunningSport(sportType: SportType): boolean {
     sportType === 'TrailRun' ||
     sportType === 'VirtualRun'
   );
+}
+
+export function isStrengthSport(sportType: SportType): boolean {
+  return sportType === 'Strength';
+}
+
+export function isSupportedSport(sportType: SportType): boolean {
+  return isRunningSport(sportType) || isStrengthSport(sportType);
 }
 
 export function speedToPaceSecPerKm(

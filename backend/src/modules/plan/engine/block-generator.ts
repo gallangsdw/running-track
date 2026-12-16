@@ -301,6 +301,7 @@ function buildSessionDetails(
   hrMax: number,
   eventName: string,
   targetTimeSec?: number | null,
+  isDeload?: boolean,
 ): Omit<GeneratedPlannedSession, 'scheduledDate' | 'phase' | 'sessionType'> {
   const estimateDuration = (distM: number, paceSec: number): number =>
     Math.max(600, Math.round((distM / 1000) * paceSec));
@@ -320,6 +321,33 @@ function buildSessionDetails(
       targetLoad: 0,
       segments: [{ label: 'Full rest atau mobilitas ringan' }],
       notes: 'Fokus tidur cukup dan hidrasi.',
+    };
+  }
+
+  if (sessionType === 'strength') {
+    const durSec = isDeload ? 1800 : 2400;
+    return {
+      title: isDeload
+        ? 'Strength & Mobility (Ringan)'
+        : 'Strength Training Pelari',
+      targetDistanceM: null,
+      targetDurationSec: durSec,
+      targetPaceMinSec: null,
+      targetPaceMaxSec: null,
+      targetHrMin: Math.round(lthr * 0.6),
+      targetHrMax: Math.round(lthr * 0.8),
+      targetLoad: estimateLoad(durSec, 0.45),
+      segments: [
+        { label: 'Pemanasan Mobilitas 5\'', durationSec: 300, zone: 'Z1' },
+        {
+          label: 'Latihan Kekuatan Tungkai & Core',
+          durationSec: durSec - 600,
+          zone: 'Z1-Z3',
+        },
+        { label: 'Pendinginan 5\'', durationSec: 300, zone: 'Z1' },
+      ],
+      notes:
+        'Fokus single-leg stability, glutes, calf, dan core; sisakan 2–3 repetisi cadangan (RIR).',
     };
   }
 
@@ -640,10 +668,40 @@ export function generateTrainingBlock(
       }
     }
 
-    const activeRunSlots = assigned.filter((a) => a.type !== 'rest');
+    // Tempatkan 1–2 sesi Strength di hari non-lari pada fase Base/Build/Peak
+    if (
+      input.includeStrength !== false &&
+      phase !== 'taper' &&
+      phase !== 'recovery'
+    ) {
+      const dayBeforeEvent = addDaysUtc(input.eventDate, -1);
+      const restIndices: number[] = [];
+      for (let i = 0; i < assigned.length; i++) {
+        if (assigned[i].type === 'rest' && assigned[i].date !== dayBeforeEvent) {
+          restIndices.push(i);
+        }
+      }
+      // Sisakan minimal 1 hari rest penuh
+      const maxStrength =
+        restIndices.length >= 3 && !isDeload
+          ? 2
+          : restIndices.length >= 2
+            ? 1
+            : 0;
+      if (maxStrength === 1) {
+        assigned[restIndices[0]].type = 'strength';
+      } else if (maxStrength === 2) {
+        assigned[restIndices[0]].type = 'strength';
+        assigned[restIndices[restIndices.length - 1]].type = 'strength';
+      }
+    }
+
+    const activeRunSlots = assigned.filter(
+      (a) => a.type !== 'rest' && a.type !== 'strength',
+    );
     const nonRaceSlots = activeRunSlots.filter((s) => s.type !== 'race');
 
-    // Alokasikan jarak proporsional per tipe sesi
+    // Alokasikan jarak proporsional per tipe sesi lari
     const weights = activeRunSlots.map((slot) => {
       if (slot.type === 'race') return 0;
       if (slot.type === 'long') return 1.65;
@@ -665,7 +723,7 @@ export function generateTrainingBlock(
       let sessionDistM = 0;
       if (slot.type === 'race') {
         sessionDistM = input.eventDistanceM;
-      } else if (slot.type !== 'rest') {
+      } else if (slot.type !== 'rest' && slot.type !== 'strength') {
         const wVal = weights[runIdx] ?? 1;
         sessionDistM =
           totalWeight > 0 ? (nonRaceBudgetM * wVal) / totalWeight : 5000;
@@ -674,7 +732,7 @@ export function generateTrainingBlock(
           Math.round(sessionDistM / 100) * 100,
         );
       }
-      if (slot.type !== 'rest') {
+      if (slot.type !== 'rest' && slot.type !== 'strength') {
         runIdx++;
       }
       actualWeekDistanceM += sessionDistM;
@@ -689,6 +747,7 @@ export function generateTrainingBlock(
         hrMax,
         input.eventName,
         input.targetTimeSec,
+        isDeload,
       );
 
       sessions.push({

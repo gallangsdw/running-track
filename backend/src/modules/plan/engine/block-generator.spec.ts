@@ -276,4 +276,49 @@ describe('Plan Engine — block-generator', () => {
     );
     expect(raceWeekSessions).toHaveLength(7);
   });
+
+  it('schedules strength sessions on non-running days in Base/Build/Peak while keeping at least 1 rest day', () => {
+    const block = generateTrainingBlock({
+      eventName: 'Target 10K',
+      eventDistanceM: 10_000,
+      startDate: '2026-12-08',
+      eventDate: '2027-01-31',
+      targetTimeSec: 4200,
+      methodology: 'threshold',
+      trainingDaysPerWeek: 4,
+      longRunDayOfWeek: 0,
+      initialWeeklyVolumeKm: 18,
+      currentCtl: 20,
+      includeStrength: true,
+    });
+
+    const strengthSessions = block.sessions.filter(
+      (s) => s.sessionType === 'strength',
+    );
+    expect(strengthSessions.length).toBeGreaterThan(0);
+    expect(
+      strengthSessions.every(
+        (s) =>
+          s.targetDistanceM === null &&
+          (s.targetDurationSec ?? 0) > 0 &&
+          s.phase !== 'taper' &&
+          s.phase !== 'recovery',
+      ),
+    ).toBe(true);
+
+    // Pastikan setiap minggu non-taper memiliki minimal 1 hari rest penuh
+    for (let i = 0; i < block.weeklySummary.length; i++) {
+      const w = block.weeklySummary[i];
+      if (w.phase === 'taper') continue;
+      const nextStart = block.weeklySummary[i + 1]?.startDate ?? '2027-02-01';
+      const weekRest = block.sessions.filter(
+        (s) =>
+          s.phase !== 'recovery' &&
+          s.scheduledDate >= w.startDate &&
+          s.scheduledDate < nextStart &&
+          s.sessionType === 'rest',
+      );
+      expect(weekRest.length).toBeGreaterThanOrEqual(1);
+    }
+  });
 });

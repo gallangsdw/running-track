@@ -347,6 +347,8 @@ class _KanbanSessionCard extends StatelessWidget {
         return t.z5;
       case 'long':
         return t.pace;
+      case 'strength':
+        return t.z3;
       case 'race':
         return t.accent;
       default:
@@ -364,6 +366,8 @@ class _KanbanSessionCard extends StatelessWidget {
         return 'INTERVAL';
       case 'long':
         return 'LONG';
+      case 'strength':
+        return 'STRENGTH';
       case 'race':
         return 'RACE';
       case 'rest':

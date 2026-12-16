@@ -108,21 +108,26 @@ void main() {
       expect(find.text('Sleep score'), findsOneWidget);
       expect(find.text('82'), findsOneWidget);
       expect(find.byIcon(Icons.info_outline_rounded), findsNWidgets(4));
+      expect(find.byIcon(Icons.battery_charging_full_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.bolt_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.bedtime_rounded), findsOneWidget);
 
       final inkWidgets = tester.widgetList<Ink>(find.byType(Ink)).toList();
       expect(inkWidgets.length, 4);
-      final expectedColors = [
-        const Color(0xFF1D4ED8), // Recovery 18 jam
-        const Color(0xFFB45309), // Readiness cukup
-        const Color(0xFF6D28D9), // Training load
-        const Color(0xFF0369A1), // Sleep score
+      final expectedGradients = [
+        [const Color(0xFF2563EB), const Color(0xFF1E3A8A)], // Recovery 18 jam
+        [const Color(0xFFB45309), const Color(0xFF78350F)], // Readiness cukup
+        [const Color(0xFF7C3AED), const Color(0xFF4C1D95)], // Training load
+        [const Color(0xFF0369A1), const Color(0xFF0C4A6E)], // Sleep score
       ];
       for (var i = 0; i < inkWidgets.length; i++) {
         final dec = inkWidgets[i].decoration as BoxDecoration;
-        expect(dec.gradient, isNull);
-        expect(dec.color, expectedColors[i]);
+        expect(dec.color, isNull);
+        final gradient = dec.gradient as LinearGradient;
+        expect(gradient.colors, expectedGradients[i]);
         final border = dec.border as Border;
-        expect(border.top.color, Colors.white.withValues(alpha: 0.16));
+        expect(border.top.color, Colors.white.withValues(alpha: 0.18));
       }
 
       for (final valueText in ['18 jam', 'Cukup', '48 / 52', '82']) {
@@ -147,7 +152,7 @@ void main() {
     }
   });
 
-  testWidgets('StatusTilesGrid memetakan warna solid sesuai status Recovery & Readiness',
+  testWidgets('StatusTilesGrid memetakan warna gradasi sesuai status Recovery & Readiness',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -179,8 +184,14 @@ void main() {
     await tester.pumpAndSettle();
 
     var inks = tester.widgetList<Ink>(find.byType(Ink)).toList();
-    expect((inks[0].decoration as BoxDecoration).color, const Color(0xFF15803D));
-    expect((inks[1].decoration as BoxDecoration).color, const Color(0xFF15803D));
+    expect(
+      ((inks[0].decoration as BoxDecoration).gradient as LinearGradient).colors,
+      [const Color(0xFF15803D), const Color(0xFF0F5132)],
+    );
+    expect(
+      ((inks[1].decoration as BoxDecoration).gradient as LinearGradient).colors,
+      [const Color(0xFF15803D), const Color(0xFF0F5132)],
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -212,8 +223,14 @@ void main() {
     await tester.pumpAndSettle();
 
     inks = tester.widgetList<Ink>(find.byType(Ink)).toList();
-    expect((inks[0].decoration as BoxDecoration).color, const Color(0xFFC2410C));
-    expect((inks[1].decoration as BoxDecoration).color, const Color(0xFFB91C1C));
+    expect(
+      ((inks[0].decoration as BoxDecoration).gradient as LinearGradient).colors,
+      [const Color(0xFFC2410C), const Color(0xFF7C2D12)],
+    );
+    expect(
+      ((inks[1].decoration as BoxDecoration).gradient as LinearGradient).colors,
+      [const Color(0xFFB91C1C), const Color(0xFF7F1D1D)],
+    );
   });
 
   testWidgets('Tap masing-masing dari 4 tile membuka Bottom Sheet penjelasan yang sesuai',

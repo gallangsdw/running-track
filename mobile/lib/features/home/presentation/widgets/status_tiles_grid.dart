@@ -5,13 +5,13 @@ import '../../../profile/domain/profile_models.dart';
 import '../../domain/home_models.dart';
 import 'status_tile_detail_sheet.dart';
 
-const _solidGreen = Color(0xFF15803D);
-const _solidBlue = Color(0xFF1D4ED8);
-const _solidOrange = Color(0xFFC2410C);
-const _solidAmber = Color(0xFFB45309);
-const _solidRed = Color(0xFFB91C1C);
-const _solidPurple = Color(0xFF6D28D9);
-const _solidTealBlue = Color(0xFF0369A1);
+const _gradGreen = [Color(0xFF15803D), Color(0xFF0F5132)];
+const _gradBlue = [Color(0xFF2563EB), Color(0xFF1E3A8A)];
+const _gradOrange = [Color(0xFFC2410C), Color(0xFF7C2D12)];
+const _gradAmber = [Color(0xFFB45309), Color(0xFF78350F)];
+const _gradRed = [Color(0xFFB91C1C), Color(0xFF7F1D1D)];
+const _gradPurple = [Color(0xFF7C3AED), Color(0xFF4C1D95)];
+const _gradTealBlue = [Color(0xFF0369A1), Color(0xFF0C4A6E)];
 
 class StatusTilesGrid extends StatelessWidget {
   const StatusTilesGrid({
@@ -31,22 +31,22 @@ class StatusTilesGrid extends StatelessWidget {
     final recoveryText = recoveryHours == null
         ? '—'
         : (recoveryHours <= 0.5 ? 'Pulih' : '${recoveryHours.round()} jam');
-    final Color? recoverySolidColor = recoveryHours == null
+    final List<Color>? recoveryGradient = recoveryHours == null
         ? null
         : (recoveryHours <= 0.5
-            ? _solidGreen
-            : (recoveryHours >= 24 ? _solidOrange : _solidBlue));
+            ? _gradGreen
+            : (recoveryHours >= 24 ? _gradOrange : _gradBlue));
 
     final readiness = tiles?.readiness;
     final readinessText =
         readiness?.score != null ? readiness!.statusLabel : '—';
-    final Color? readinessSolidColor =
+    final List<Color>? readinessGradient =
         readiness == null || readiness.score == null
             ? null
             : switch (readiness.status?.toLowerCase()) {
-                'optimal' => _solidGreen,
-                'cukup' || 'moderate' => _solidAmber,
-                'perlu_pulih' || 'low' => _solidRed,
+                'optimal' => _gradGreen,
+                'cukup' || 'moderate' => _gradAmber,
+                'perlu_pulih' || 'low' => _gradRed,
                 _ => null,
               };
 
@@ -54,18 +54,19 @@ class StatusTilesGrid extends StatelessWidget {
     final loadText = load != null
         ? '${load.todayLoad.round()} / ${load.atl.round()}'
         : '— / —';
-    final Color? loadSolidColor = load != null ? _solidPurple : null;
+    final List<Color>? loadGradient = load != null ? _gradPurple : null;
 
     final sleepText =
         tiles?.sleepScore != null ? '${tiles!.sleepScore}' : '—';
-    final Color? sleepSolidColor =
-        tiles?.sleepScore != null ? _solidTealBlue : null;
+    final List<Color>? sleepGradient =
+        tiles?.sleepScore != null ? _gradTealBlue : null;
 
     final tileMap = <String, Widget>{
       'recovery_hours': _StatusTile(
         label: 'Recovery time',
         value: recoveryText,
-        solidColor: recoverySolidColor,
+        icon: Icons.battery_charging_full_rounded,
+        gradientColors: recoveryGradient,
         onTap: () => showStatusTileDetailSheet(
           context,
           kind: StatusTileKind.recovery,
@@ -76,7 +77,8 @@ class StatusTilesGrid extends StatelessWidget {
       'readiness': _StatusTile(
         label: 'Readiness',
         value: readinessText,
-        solidColor: readinessSolidColor,
+        icon: Icons.bolt_rounded,
+        gradientColors: readinessGradient,
         onTap: () => showStatusTileDetailSheet(
           context,
           kind: StatusTileKind.readiness,
@@ -87,7 +89,8 @@ class StatusTilesGrid extends StatelessWidget {
       'training_load': _StatusTile(
         label: 'Training load',
         value: loadText,
-        solidColor: loadSolidColor,
+        icon: Icons.local_fire_department_rounded,
+        gradientColors: loadGradient,
         onTap: () => showStatusTileDetailSheet(
           context,
           kind: StatusTileKind.trainingLoad,
@@ -98,7 +101,8 @@ class StatusTilesGrid extends StatelessWidget {
       'sleep_score': _StatusTile(
         label: 'Sleep score',
         value: sleepText,
-        solidColor: sleepSolidColor,
+        icon: Icons.bedtime_rounded,
+        gradientColors: sleepGradient,
         onTap: () => showStatusTileDetailSheet(
           context,
           kind: StatusTileKind.sleep,
@@ -135,28 +139,36 @@ class _StatusTile extends StatelessWidget {
   const _StatusTile({
     required this.label,
     required this.value,
-    required this.solidColor,
+    required this.icon,
+    required this.gradientColors,
     required this.onTap,
   });
 
   final String label;
   final String value;
-  final Color? solidColor;
+  final IconData icon;
+  final List<Color>? gradientColors;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final hasData = solidColor != null;
-    final backgroundColor = solidColor ?? t.surface2;
+    final hasData = gradientColors != null;
     final borderColor =
-        hasData ? Colors.white.withValues(alpha: 0.16) : t.line;
+        hasData ? Colors.white.withValues(alpha: 0.18) : t.line;
     final labelColor =
         hasData ? Colors.white.withValues(alpha: 0.88) : t.muted;
     final valueColor = hasData ? Colors.white : t.muted;
 
     final decoration = BoxDecoration(
-      color: backgroundColor,
+      color: hasData ? null : t.surface2,
+      gradient: hasData
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: gradientColors!,
+            )
+          : null,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(
         color: borderColor,
@@ -173,48 +185,66 @@ class _StatusTile extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+          child: Stack(
+            children: [
+              Positioned(
+                right: -6,
+                bottom: -8,
+                child: IgnorePointer(
+                  child: Icon(
+                    icon,
+                    size: 52,
+                    color: hasData
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : t.muted.withValues(alpha: 0.06),
+                  ),
+                ),
+              ),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: labelColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 14,
                           color: labelColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.tabularNums(
+                        TextStyle(
+                          color: valueColor,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 14,
-                      color: labelColor,
-                    ),
                   ],
                 ),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.tabularNums(
-                    TextStyle(
-                      color: valueColor,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:running_track/core/database/app_database.dart';
 import 'package:running_track/core/theme/app_theme.dart';
+import 'package:running_track/core/theme/app_tokens.dart';
 import 'package:running_track/core/utils/formatters.dart';
 import 'package:running_track/features/home/data/home_repository.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
@@ -21,8 +22,13 @@ class _StubHomeController extends HomeController {
   _StubHomeController({
     required super.repository,
     required HomeSummary summary,
+    List<ActivitySummaryItem> activities = const [],
   }) : super(autoLoad: false) {
-    state = HomeState(summary: summary, isInitialLoading: false);
+    state = HomeState(
+      summary: summary,
+      activities: activities,
+      isInitialLoading: false,
+    );
   }
 }
 
@@ -330,7 +336,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Jakarta Half Marathon'), findsOneWidget);
-    expect(find.text('Progres 35% · Estimasi finish 1:55 · Minggu ini 11,0 km'), findsOneWidget);
+    expect(find.text('Progres 35% · Estimasi finish 1:55'), findsOneWidget);
+    expect(find.text('RINGKASAN MINGGUAN'), findsOneWidget);
+    expect(find.text('0,00 km / 11,0 km'), findsOneWidget);
     expect(find.text('Base'), findsOneWidget);
     expect(find.text('Build'), findsOneWidget);
     expect(find.text('Peak'), findsOneWidget);
@@ -340,10 +348,14 @@ void main() {
     expect(find.text('SKIP ATAU BELUM TERCATAT?'), findsOneWidget);
     expect(find.text('Cruise Intervals 3x10m'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Batalkan'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Batalkan'));
     await tester.pump();
     expect(controller.undoCalled, isTrue);
 
+    await tester.ensureVisible(find.text('Geser jadwal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Geser jadwal'));
     await tester.pump();
     expect(controller.lastResolvedAction, 'shift');
@@ -831,6 +843,229 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.lastPreviewPayload?['includeStrength'], isFalse);
+  });
+
+  testWidgets(
+      'PlanScreen Mode Training merender hierarki Hero colorful -> Ringkasan Mingguan -> Strip Fase dan membedakan sesi Lari vs Strength',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final dio = Dio();
+    final weekStart = isoWeekStartLocal(DateTime.now());
+    final monYmd = _ymd(weekStart);
+    final tueYmd = _ymd(weekStart.add(const Duration(days: 1)));
+    final wedYmd = _ymd(weekStart.add(const Duration(days: 2)));
+    final thuYmd = _ymd(weekStart.add(const Duration(days: 3)));
+    final nextWeekYmd = _ymd(weekStart.add(const Duration(days: 7)));
+
+    final controller = _StubPlanController(
+      repository: PlanRepository(dio: dio, database: db),
+      plan: CurrentPlanData(
+        appMode: 'training',
+        activeBlock: const TrainingBlockModel(
+          id: 'b1',
+          eventName: 'Jakarta Half Marathon',
+          eventDistanceM: 21097,
+          eventDate: '2027-03-01',
+          methodology: 'threshold',
+          status: 'active',
+        ),
+        sessions: [
+          PlannedSessionModel(
+            id: 's1',
+            blockId: 'b1',
+            scheduledDate: monYmd,
+            phase: 'base',
+            sessionType: 'easy',
+            title: 'Easy Aerobik',
+            targetDistanceM: 8000,
+            targetPaceMinSec: 340,
+            status: 'completed',
+          ),
+          PlannedSessionModel(
+            id: 's2',
+            blockId: 'b1',
+            scheduledDate: tueYmd,
+            phase: 'base',
+            sessionType: 'threshold',
+            title: 'Cruise Intervals 3x10m',
+            targetDistanceM: 11000,
+            targetPaceMinSec: 290,
+            status: 'scheduled',
+          ),
+          PlannedSessionModel(
+            id: 's3',
+            blockId: 'b1',
+            scheduledDate: wedYmd,
+            phase: 'base',
+            sessionType: 'strength',
+            title: 'Strength A — Lower Body & Upper Push',
+            targetDurationSec: 2400,
+            status: 'scheduled',
+          ),
+          PlannedSessionModel(
+            id: 's4',
+            blockId: 'b1',
+            scheduledDate: thuYmd,
+            phase: 'base',
+            sessionType: 'rest',
+            title: 'Istirahat / Pemulihan',
+            status: 'scheduled',
+          ),
+          PlannedSessionModel(
+            id: 's5',
+            blockId: 'b1',
+            scheduledDate: nextWeekYmd,
+            phase: 'build',
+            sessionType: 'easy',
+            title: 'Easy Minggu 2',
+            targetDistanceM: 7000,
+            status: 'scheduled',
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          homeControllerProvider.overrideWith(
+            (ref) => _StubHomeController(
+              repository: HomeRepository(dio: dio, database: db),
+              activities: [
+                ActivitySummaryItem(
+                  id: 'a-run-linked',
+                  sportType: 'Run',
+                  startedAt: weekStart.add(const Duration(hours: 6)),
+                  distanceM: 8000,
+                  elapsedSec: 2700,
+                  movingSec: 2700,
+                  isEstimated: false,
+                  matchStatus: 'linked',
+                  pbBadges: const [],
+                ),
+                ActivitySummaryItem(
+                  id: 'a-run-extra',
+                  sportType: 'Run',
+                  startedAt: weekStart.add(const Duration(days: 1, hours: 7)),
+                  distanceM: 4000,
+                  elapsedSec: 1400,
+                  movingSec: 1400,
+                  isEstimated: false,
+                  matchStatus: 'extra',
+                  pbBadges: const [],
+                ),
+                ActivitySummaryItem(
+                  id: 'a-strength',
+                  sportType: 'Strength',
+                  startedAt: weekStart.add(const Duration(days: 2, hours: 7)),
+                  distanceM: 0,
+                  elapsedSec: 2400,
+                  movingSec: 2400,
+                  isEstimated: false,
+                  matchStatus: 'linked',
+                  pbBadges: const [],
+                ),
+              ],
+              summary: const HomeSummary(
+                appMode: 'training',
+                tiles: HomeTiles(
+                  recoveryHours: 8,
+                  readiness: HomeReadinessTile(statusLabel: 'Optimal'),
+                  trainingLoad: HomeTrainingLoadTile(
+                    todayLoad: 40,
+                    atl: 48,
+                    ctl: 45,
+                    tsb: -3,
+                  ),
+                ),
+                modeTile: HomeModeTile(
+                  mode: 'training',
+                  block: HomeModeBlockInfo(
+                    id: 'b1',
+                    eventName: 'Jakarta Half Marathon',
+                    eventDistanceM: 21097,
+                    eventDate: '2027-03-01',
+                    methodology: 'threshold',
+                    status: 'active',
+                    progressPct: 35,
+                    estimatedFinishSec: 6900,
+                    daysUntilEvent: 42,
+                  ),
+                ),
+                recentActivities: [],
+                syncStatus: HomeSyncStatus(intervalsConnected: true),
+              ),
+            ),
+          ),
+          planControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const PlanScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verifikasi urutan vertikal: Hero -> Ringkasan Mingguan -> Strip Fase -> Daftar Sesi
+    final heroY = tester.getTopLeft(find.text('Jakarta Half Marathon')).dy;
+    final weeklyY = tester.getTopLeft(find.text('RINGKASAN MINGGUAN')).dy;
+    final phaseY = tester.getTopLeft(find.text('Base')).dy;
+    final sessionY = tester.getTopLeft(find.text('Cruise Intervals 3x10m')).dy;
+    expect(heroY, lessThan(weeklyY));
+    expect(weeklyY, lessThan(phaseY));
+    expect(phaseY, lessThan(sessionY));
+
+    // Verifikasi Hero Card colorful (LinearGradient + teks putih kontras)
+    final heroTitle = tester.widget<Text>(find.text('Jakarta Half Marathon'));
+    expect(heroTitle.style?.color, Colors.white);
+    final heroContainer = tester.widget<Container>(
+      find.ancestor(
+        of: find.text('Jakarta Half Marathon'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).gradient is LinearGradient,
+        ),
+      ).first,
+    );
+    expect((heroContainer.decoration as BoxDecoration).gradient, isA<LinearGradient>());
+
+    // Verifikasi Card Ringkasan Mingguan
+    expect(find.text('Minggu 1/2'), findsOneWidget);
+    expect(find.text('Weekly Mileage'), findsOneWidget);
+    expect(find.text('12,0 km / 19,0 km'), findsOneWidget);
+    expect(find.text('1/3 sesi selesai'), findsOneWidget);
+    expect(find.text('Lari: 2'), findsOneWidget);
+    expect(find.text('Strength: 1'), findsOneWidget);
+
+    // Verifikasi pembeda visual sesi Lari vs Strength
+    // (1 ikon directions_run ada di chip Ringkasan Mingguan + 2 pada 2 sesi Lari)
+    expect(find.byIcon(Icons.directions_run_rounded), findsNWidgets(3));
+    // (1 ikon fitness_center ada di chip Ringkasan Mingguan + 1 pada sesi Strength)
+    expect(find.byIcon(Icons.fitness_center_rounded), findsNWidgets(2));
+    expect(find.text('STRENGTH'), findsOneWidget);
+
+    final strengthContainer = tester.widget<Container>(
+      find.ancestor(
+        of: find.text('STRENGTH'),
+        matching: find.byWidgetPredicate((w) {
+          if (w is! Container || w.decoration is! BoxDecoration) return false;
+          final border = (w.decoration as BoxDecoration).border;
+          if (border is! Border) return false;
+          return border.top.color ==
+              AppColorTokens.dark.fatigue.withValues(alpha: 0.35);
+        }),
+      ).first,
+    );
+    expect(strengthContainer, isNotNull);
   });
 }
 

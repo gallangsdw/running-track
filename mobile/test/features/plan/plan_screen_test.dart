@@ -89,11 +89,49 @@ class _FakePlanRepository extends PlanRepository {
 
   final SessionDetailData? sessionDetail;
   Map<String, dynamic>? lastPreviewPayload;
+  String? lastUpdatedStatus;
 
   @override
   Future<SessionDetailData> fetchSessionDetail(String sessionId) async {
     if (sessionDetail != null) return sessionDetail!;
     return super.fetchSessionDetail(sessionId);
+  }
+
+  @override
+  Future<PlannedSessionModel> updateSession(
+    String sessionId, {
+    String? notes,
+    String? status,
+  }) async {
+    lastUpdatedStatus = status;
+    final base = sessionDetail?.session ??
+        PlannedSessionModel(
+          id: sessionId,
+          blockId: 'b1',
+          scheduledDate: '2026-12-10',
+          phase: 'base',
+          sessionType: 'strength',
+          title: 'Strength',
+        );
+    return PlannedSessionModel(
+      id: base.id,
+      blockId: base.blockId,
+      scheduledDate: base.scheduledDate,
+      phase: base.phase,
+      sessionType: base.sessionType,
+      title: base.title,
+      targetDistanceM: base.targetDistanceM,
+      targetDurationSec: base.targetDurationSec,
+      targetPaceMinSec: base.targetPaceMinSec,
+      targetPaceMaxSec: base.targetPaceMaxSec,
+      targetHrMin: base.targetHrMin,
+      targetHrMax: base.targetHrMax,
+      targetLoad: base.targetLoad,
+      segments: base.segments,
+      notes: notes ?? base.notes,
+      status: status ?? base.status,
+      linkedActivityId: base.linkedActivityId,
+    );
   }
 
   @override
@@ -571,7 +609,19 @@ void main() {
           sessionType: 'strength',
           title: 'Strength A — Lower Body & Upper Push',
           targetDurationSec: 2400,
+          targetHrMin: 105,
+          targetHrMax: 140,
+          targetLoad: 0.30,
+          notes: 'Sisakan 2-3 repetisi cadangan (RIR 2-3).',
           segments: [
+            PlanSessionSegment(
+              label: "Pemanasan Mobilitas 5'",
+              category: 'warmup',
+              equipment: 'bodyweight',
+              durationSec: 300,
+              zone: 'Z1',
+              description: 'Leg swing dan ankle mobility.',
+            ),
             PlanSessionSegment(
               label: 'DB Goblet Squat',
               category: 'lower',
@@ -604,18 +654,46 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('FOKUS & PANDUAN SESI'), findsOneWidget);
+    expect(find.text('ESTIMASI DURASI'), findsOneWidget);
+    expect(find.text('TARGET HR'), findsOneWidget);
+    expect(find.text('TARGET LOAD'), findsOneWidget);
+    expect(find.text('0.30'), findsOneWidget);
+    expect(find.text('PERALATAN'), findsOneWidget);
+    expect(find.text('TARGET PACE UTAMA'), findsNothing);
     expect(find.text('MENU WORKOUT'), findsOneWidget);
+    expect(find.text('0/2 selesai'), findsOneWidget);
+    expect(find.text('PEMANASAN'), findsOneWidget);
+    expect(find.text('GERAKAN INTI'), findsOneWidget);
     expect(find.text('STRUKTUR SEGMEN'), findsNothing);
     expect(find.text('DB Goblet Squat'), findsOneWidget);
     expect(find.text('Lower'), findsOneWidget);
     expect(find.text('Dumbbell'), findsOneWidget);
-    expect(find.text('3×10 · Istirahat 60 dtk'), findsOneWidget);
+    expect(find.text('Z2'), findsOneWidget);
+    expect(find.text('3×10'), findsOneWidget);
+    expect(find.text('Istirahat 60 dtk'), findsOneWidget);
     expect(
       find.text(
         'Pegang 1 dumbbell di depan dada. Turun perlahan hingga paha sejajar lantai.',
       ),
       findsOneWidget,
     );
+
+    // Tap workout item to toggle checklist progress
+    await tester.ensureVisible(find.text('DB Goblet Squat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DB Goblet Squat'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2 selesai'), findsOneWidget);
+
+    // Tap Tandai Selesai to update status
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tandai Selesai'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tandai Selesai'));
+    await tester.pumpAndSettle();
+    expect(strengthRepo.lastUpdatedStatus, 'completed');
 
     final runRepo = _FakePlanRepository(
       dio: dio,
@@ -630,6 +708,8 @@ void main() {
           title: 'Easy Aerobik',
           targetDistanceM: 8000,
           targetDurationSec: 2700,
+          targetPaceMinSec: 330,
+          targetPaceMaxSec: 360,
           segments: [
             PlanSessionSegment(
               label: 'Easy Run',
@@ -660,10 +740,46 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('TARGET JARAK'), findsOneWidget);
+    expect(find.text('TARGET PACE UTAMA'), findsOneWidget);
     expect(find.text('STRUKTUR SEGMEN'), findsOneWidget);
     expect(find.text('MENU WORKOUT'), findsNothing);
-    expect(find.text('Easy Run'), findsOneWidget);
+    expect(find.text('Easy Run'), findsNWidgets(2));
     expect(find.textContaining('8,0 km'), findsWidgets);
+
+    final restRepo = _FakePlanRepository(
+      dio: dio,
+      database: db,
+      sessionDetail: const SessionDetailData(
+        session: PlannedSessionModel(
+          id: 's-rest',
+          blockId: 'b1',
+          scheduledDate: '2026-12-12',
+          phase: 'base',
+          sessionType: 'rest',
+          title: 'Istirahat / Pemulihan',
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          planRepositoryProvider.overrideWithValue(restRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const SessionDetailScreen(
+            key: ValueKey('s-rest'),
+            sessionId: 's-rest',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('PEMULIHAN & ISTIRAHAT'), findsOneWidget);
+    expect(find.text('TARGET PACE UTAMA'), findsNothing);
   });
 
   testWidgets('BlockWizardScreen mengirim includeStrength sesuai toggle di Langkah 2',

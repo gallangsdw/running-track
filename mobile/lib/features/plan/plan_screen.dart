@@ -513,9 +513,52 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
         )
         .toList();
 
+    final seenActivityIds = <String>{};
+    final allActivities = <ActivitySummaryItem>[];
+    for (final a in activities) {
+      if (seenActivityIds.add(a.id)) allActivities.add(a);
+    }
+    for (final a in homeSummary?.recentActivities ?? const <ActivitySummaryItem>[]) {
+      if (seenActivityIds.add(a.id)) allActivities.add(a);
+    }
+
     final weekTargetDistM = weekSessions
         .where((s) => s.status != 'skipped')
         .fold<int>(0, (sum, s) => sum + (s.targetDistanceM ?? 0));
+
+    final weekActualDistM = allActivities.where((a) {
+      if (a.isStrength) return false;
+      final d = _toYmd(a.startedAt.toLocal());
+      return d.compareTo(weekStartStr) >= 0 && d.compareTo(weekEndStr) <= 0;
+    }).fold<int>(0, (sum, a) => sum + a.distanceM);
+
+    final weekNonRest =
+        weekSessions.where((s) => s.sessionType != 'rest').toList();
+    final weekCompletedCount =
+        weekNonRest.where((s) => s.status == 'completed').length;
+    final weekRunCount =
+        weekNonRest.where((s) => s.sessionType != 'strength').length;
+    final weekStrengthCount =
+        weekNonRest.where((s) => s.sessionType == 'strength').length;
+
+    DateTime? firstWeek;
+    DateTime? lastWeek;
+    for (final s in plan.sessions) {
+      final parsed = DateTime.tryParse('${s.scheduledDate}T00:00:00');
+      if (parsed == null) continue;
+      final ws = isoWeekStartLocal(parsed);
+      if (firstWeek == null || ws.isBefore(firstWeek)) firstWeek = ws;
+      if (lastWeek == null || ws.isAfter(lastWeek)) lastWeek = ws;
+    }
+    int? totalWeeks;
+    int? weekIndex;
+    if (firstWeek != null && lastWeek != null) {
+      totalWeeks = (lastWeek.difference(firstWeek).inDays ~/ 7) + 1;
+      final rawIdx = (_selectedWeekStart.difference(firstWeek).inDays ~/ 7) + 1;
+      if (rawIdx >= 1 && rawIdx <= totalWeeks) {
+        weekIndex = rawIdx;
+      }
+    }
 
     final activePhase = weekSessions.isNotEmpty
         ? weekSessions.first.phase
@@ -533,117 +576,43 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Kartu Event
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '${block.methodologyLabel.toUpperCase()} · ${formatDistanceKm(block.eventDistanceM, decimals: 1)}',
-                      style: TextStyle(
-                        color: t.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (daysUntilEvent != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'H-$daysUntilEvent',
-                          style: AppTheme.tabularNums(
-                            TextStyle(
-                              color: t.accent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+        // 1. Card Utama (Hero Tujuan Besar — Colorful & Standout)
+        _TrainingHeroCard(
+          block: block,
+          daysUntilEvent: daysUntilEvent,
+          progressPct: progressPct.toDouble(),
+          estFinishSec: estFinish,
+          onOpenPause: () => showPauseModeSheet(
+            context,
+            activePause: plan.activePause,
+            onStartPause: ({required reason, plannedEndDate}) => ref
+                .read(planControllerProvider.notifier)
+                .startPause(
+                  reason: reason,
+                  plannedEndDate: plannedEndDate,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  block.eventName,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  [
-                    'Progres ${progressPct.round()}%',
-                    if (estFinish != null)
-                      'Estimasi finish ${formatEstimatedFinish(estFinish)}',
-                    if (weekTargetDistM > 0)
-                      'Minggu ini ${formatDistanceKm(weekTargetDistM, decimals: 1)}',
-                  ].join(' · '),
-                  style: AppTheme.tabularNums(
-                    TextStyle(
-                      color: t.muted,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: progressPct / 100.0,
-                    minHeight: 6,
-                    backgroundColor: t.surface2,
-                    color: t.accent,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => showPauseModeSheet(
-                        context,
-                        activePause: plan.activePause,
-                        onStartPause: ({required reason, plannedEndDate}) =>
-                            ref
-                                .read(planControllerProvider.notifier)
-                                .startPause(
-                                  reason: reason,
-                                  plannedEndDate: plannedEndDate,
-                                ),
-                        onEndPause: () => ref
-                            .read(planControllerProvider.notifier)
-                            .endPause(),
-                      ),
-                      child: const Text('··· Jeda'),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () => context.push('/plan/races'),
-                      child: const Text('Riwayat race'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            onEndPause: () =>
+                ref.read(planControllerProvider.notifier).endPause(),
           ),
+          onOpenRaces: () => context.push('/plan/races'),
         ),
         const SizedBox(height: 12),
 
-        // 2. Strip Fase Base / Build / Peak / Taper
+        // 2. Card Ringkasan Mingguan
+        _WeeklySummaryCard(
+          weekIndex: weekIndex,
+          totalWeeks: totalWeeks,
+          weekRangeLabel: formatWeekRange(_selectedWeekStart),
+          actualDistanceM: weekActualDistM,
+          targetDistanceM: weekTargetDistM,
+          completedSessions: weekCompletedCount,
+          totalSessions: weekNonRest.length,
+          runSessionCount: weekRunCount,
+          strengthSessionCount: weekStrengthCount,
+        ),
+        const SizedBox(height: 12),
+
+        // 3. Strip Fase Base / Build / Peak / Taper
         _PhaseStrip(activePhase: activePhase),
         const SizedBox(height: 12),
 
@@ -925,6 +894,390 @@ class _PauseActiveCard extends StatelessWidget {
   }
 }
 
+class _TrainingHeroCard extends StatelessWidget {
+  const _TrainingHeroCard({
+    required this.block,
+    required this.daysUntilEvent,
+    required this.progressPct,
+    required this.estFinishSec,
+    required this.onOpenPause,
+    required this.onOpenRaces,
+  });
+
+  final TrainingBlockModel block;
+  final int? daysUntilEvent;
+  final double progressPct;
+  final int? estFinishSec;
+  final VoidCallback onOpenPause;
+  final VoidCallback onOpenRaces;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleColor = Colors.white.withValues(alpha: 0.88);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF15803D), Color(0xFF0F5132)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -12,
+              top: -10,
+              child: IgnorePointer(
+                child: Icon(
+                  Icons.flag_rounded,
+                  size: 96,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${block.methodologyLabel.toUpperCase()} · ${formatDistanceKm(block.eventDistanceM, decimals: 1)}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: subtitleColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
+                      if (daysUntilEvent != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            'H-$daysUntilEvent',
+                            style: AppTheme.tabularNums(
+                              const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    block.eventName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    [
+                      'Progres ${progressPct.round()}%',
+                      if (estFinishSec != null)
+                        'Estimasi finish ${formatEstimatedFinish(estFinishSec)}',
+                    ].join(' · '),
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: subtitleColor,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (progressPct / 100.0).clamp(0.0, 1.0),
+                      minHeight: 7,
+                      backgroundColor: Colors.white.withValues(alpha: 0.22),
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.12),
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        onPressed: onOpenPause,
+                        child: const Text('··· Jeda'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.12),
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        onPressed: onOpenRaces,
+                        child: const Text('Riwayat race'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeeklySummaryCard extends StatelessWidget {
+  const _WeeklySummaryCard({
+    required this.weekIndex,
+    required this.totalWeeks,
+    required this.weekRangeLabel,
+    required this.actualDistanceM,
+    required this.targetDistanceM,
+    required this.completedSessions,
+    required this.totalSessions,
+    required this.runSessionCount,
+    required this.strengthSessionCount,
+  });
+
+  final int? weekIndex;
+  final int? totalWeeks;
+  final String weekRangeLabel;
+  final int actualDistanceM;
+  final int targetDistanceM;
+  final int completedSessions;
+  final int totalSessions;
+  final int runSessionCount;
+  final int strengthSessionCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final progress = targetDistanceM > 0
+        ? (actualDistanceM / targetDistanceM).clamp(0.0, 1.0)
+        : 0.0;
+    final pctLabel = targetDistanceM > 0
+        ? '${(actualDistanceM / targetDistanceM * 100).round()}%'
+        : null;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'RINGKASAN MINGGUAN',
+                    style: TextStyle(
+                      color: t.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.7,
+                    ),
+                  ),
+                ),
+                if (weekIndex != null && totalWeeks != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Minggu $weekIndex/$totalWeeks',
+                      style: AppTheme.tabularNums(
+                        TextStyle(
+                          color: t.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    weekRangeLabel,
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: t.muted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (weekIndex != null && totalWeeks != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                weekRangeLabel,
+                style: AppTheme.tabularNums(
+                  TextStyle(
+                    color: t.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Text(
+                  'Weekly Mileage',
+                  style: TextStyle(
+                    color: t.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                if (pctLabel != null)
+                  Text(
+                    pctLabel,
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: t.pace,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              targetDistanceM > 0
+                  ? '${formatDistanceKm(actualDistanceM, decimals: 1)} / ${formatDistanceKm(targetDistanceM, decimals: 1)}'
+                  : formatDistanceKm(actualDistanceM, decimals: 1),
+              style: AppTheme.tabularNums(
+                const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 7,
+                backgroundColor: t.surface2,
+                color: t.pace,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _SummaryMetricChip(
+                  icon: Icons.check_circle_outline_rounded,
+                  label: '$completedSessions/$totalSessions sesi selesai',
+                  color: t.accent,
+                  backgroundColor: t.accent.withValues(alpha: 0.12),
+                ),
+                _SummaryMetricChip(
+                  icon: Icons.directions_run_rounded,
+                  label: 'Lari: $runSessionCount',
+                  color: t.pace,
+                  backgroundColor: t.pace.withValues(alpha: 0.12),
+                ),
+                _SummaryMetricChip(
+                  icon: Icons.fitness_center_rounded,
+                  label: 'Strength: $strengthSessionCount',
+                  color: t.fatigue,
+                  backgroundColor: t.fatigue.withValues(alpha: 0.12),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryMetricChip extends StatelessWidget {
+  const _SummaryMetricChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.backgroundColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: AppTheme.tabularNums(
+              TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PhaseStrip extends StatelessWidget {
   const _PhaseStrip({required this.activePhase});
 
@@ -1047,30 +1400,119 @@ class _SessionTileCard extends StatelessWidget {
     final t = context.tokens;
     final statusColor = _statusColor(t, session.status);
     final isRest = session.sessionType == 'rest';
+    final isStrength = session.sessionType == 'strength';
+    final workoutColor = _workoutAccentColor(t, session.sessionType);
 
-    return Card(
+    final Color bgColor;
+    final Color borderColor;
+    if (isStrength) {
+      bgColor = Color.alphaBlend(t.fatigue.withValues(alpha: 0.10), t.surface);
+      borderColor = t.fatigue.withValues(alpha: 0.35);
+    } else if (!isRest) {
+      bgColor = Color.alphaBlend(workoutColor.withValues(alpha: 0.05), t.surface);
+      borderColor = workoutColor.withValues(alpha: 0.22);
+    } else {
+      bgColor = t.surface;
+      borderColor = t.line;
+    }
+
+    final IconData workoutIcon;
+    if (isStrength) {
+      workoutIcon = Icons.fitness_center_rounded;
+    } else if (isRest) {
+      workoutIcon = Icons.self_improvement_rounded;
+    } else {
+      workoutIcon = Icons.directions_run_rounded;
+    }
+
+    final workoutTypeBadge =
+        isStrength ? 'STRENGTH' : session.sessionTypeLabel.toUpperCase();
+
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
-        child: Padding(
+        child: Container(
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor),
+          ),
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              SizedBox(
-                width: 68,
-                child: Text(
-                  formatShortYmdDate(session.scheduledDate),
-                  style: TextStyle(
-                    color: t.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              if (!isRest) ...[
+                Container(
+                  width: 4,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: workoutColor,
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ),
+                const SizedBox(width: 10),
+              ],
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: isRest
+                      ? t.surface2
+                      : workoutColor.withValues(alpha: isStrength ? 0.16 : 0.14),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  workoutIcon,
+                  size: 18,
+                  color: isRest ? t.muted : workoutColor,
+                ),
               ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Text(
+                          formatShortYmdDate(session.scheduledDate),
+                          style: TextStyle(
+                            color: t.muted,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (!isRest) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: workoutColor.withValues(
+                                  alpha: isStrength ? 0.16 : 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                workoutTypeBadge,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: workoutColor,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       session.title,
                       style: TextStyle(
@@ -1107,6 +1549,7 @@ class _SessionTileCard extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1128,6 +1571,21 @@ class _SessionTileCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Color _workoutAccentColor(AppColorTokens t, String sessionType) {
+    switch (sessionType) {
+      case 'strength':
+        return t.fatigue;
+      case 'threshold':
+      case 'interval':
+      case 'race':
+        return t.z4;
+      case 'rest':
+        return t.muted;
+      default:
+        return t.pace;
+    }
   }
 
   Color _statusColor(AppColorTokens t, String status) {

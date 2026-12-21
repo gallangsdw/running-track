@@ -1395,10 +1395,11 @@ class _SessionTileCard extends StatelessWidget {
   final PlannedSessionModel session;
   final VoidCallback? onTap;
 
+  static const _shortDayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final statusColor = _statusColor(t, session.status);
     final isRest = session.sessionType == 'rest';
     final isStrength = session.sessionType == 'strength';
     final workoutColor = _workoutAccentColor(t, session.sessionType);
@@ -1406,171 +1407,252 @@ class _SessionTileCard extends StatelessWidget {
     final Color bgColor;
     final Color borderColor;
     if (isStrength) {
-      bgColor = Color.alphaBlend(t.fatigue.withValues(alpha: 0.10), t.surface);
+      bgColor = Color.alphaBlend(t.fatigue.withValues(alpha: 0.08), t.surface);
       borderColor = t.fatigue.withValues(alpha: 0.35);
-    } else if (!isRest) {
-      bgColor = Color.alphaBlend(workoutColor.withValues(alpha: 0.05), t.surface);
-      borderColor = workoutColor.withValues(alpha: 0.22);
+    } else if (isRest) {
+      bgColor = t.surface;
+      borderColor = t.line.withValues(alpha: 0.6);
     } else {
       bgColor = t.surface;
       borderColor = t.line;
     }
 
-    final IconData workoutIcon;
-    if (isStrength) {
-      workoutIcon = Icons.fitness_center_rounded;
-    } else if (isRest) {
-      workoutIcon = Icons.self_improvement_rounded;
-    } else {
-      workoutIcon = Icons.directions_run_rounded;
-    }
-
-    final workoutTypeBadge =
-        isStrength ? 'STRENGTH' : session.sessionTypeLabel.toUpperCase();
+    final parsedDate = _parseYmd(session.scheduledDate);
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor),
           ),
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: isRest ? 11 : 13,
+          ),
           child: Row(
             children: [
-              if (!isRest) ...[
-                Container(
-                  width: 4,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: workoutColor,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
+              SizedBox(
+                width: 42,
+                child: parsedDate != null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            _shortDayNames[parsedDate.weekday - 1],
+                            style: TextStyle(
+                              color: isRest ? t.muted : workoutColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${parsedDate.day}',
+                            style: AppTheme.tabularNums(
+                              TextStyle(
+                                color: isRest ? t.muted : t.text,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        formatShortYmdDate(session.scheduledDate),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: t.muted,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 10),
               Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isRest
-                      ? t.surface2
-                      : workoutColor.withValues(alpha: isStrength ? 0.16 : 0.14),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  workoutIcon,
-                  size: 18,
-                  color: isRest ? t.muted : workoutColor,
-                ),
+                width: 1,
+                height: 30,
+                color: isStrength ? t.fatigue.withValues(alpha: 0.25) : t.line,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          formatShortYmdDate(session.scheduledDate),
-                          style: TextStyle(
-                            color: t.muted,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (!isRest) ...[
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: workoutColor.withValues(
-                                  alpha: isStrength ? 0.16 : 0.14,
-                                ),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                workoutTypeBadge,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: workoutColor,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
                     Text(
                       session.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: isRest ? t.muted : t.text,
-                        fontSize: 14,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (!isRest) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        [
-                          if (session.targetDistanceM != null &&
-                              session.targetDistanceM! > 0)
-                            formatDistanceKm(
-                              session.targetDistanceM,
-                              decimals: 1,
-                            )
-                          else if (session.targetDurationSec != null &&
-                              session.targetDurationSec! > 0)
-                            '${(session.targetDurationSec! / 60).round()} mnt',
-                          if (session.targetPaceMinSec != null)
-                            formatPace(session.targetPaceMinSec),
-                        ].join(' · '),
-                        style: AppTheme.tabularNums(
-                          TextStyle(
-                            color: t.muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: 4),
+                    _buildMetadataRow(t, isRest, isStrength, workoutColor),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  session.statusLabel,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              _buildTrailingStatus(t),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildMetadataRow(
+    AppColorTokens t,
+    bool isRest,
+    bool isStrength,
+    Color workoutColor,
+  ) {
+    if (isRest) {
+      return Text(
+        'Hari pemulihan',
+        style: TextStyle(
+          color: t.muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      );
+    }
+
+    if (isStrength) {
+      final durationLabel = session.targetDurationSec != null &&
+              session.targetDurationSec! > 0
+          ? ' · ${(session.targetDurationSec! / 60).round()} mnt'
+          : '';
+      return Row(
+        children: [
+          Icon(Icons.fitness_center_rounded, size: 14, color: t.fatigue),
+          const SizedBox(width: 5),
+          Text(
+            'STRENGTH',
+            style: TextStyle(
+              color: t.fatigue,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
+          ),
+          if (durationLabel.isNotEmpty)
+            Flexible(
+              child: Text(
+                durationLabel,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.tabularNums(
+                  TextStyle(
+                    color: t.muted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    final primaryMetric = session.targetDistanceM != null &&
+            session.targetDistanceM! > 0
+        ? formatDistanceKm(session.targetDistanceM, decimals: 1)
+        : (session.targetDurationSec != null && session.targetDurationSec! > 0
+            ? '${(session.targetDurationSec! / 60).round()} mnt'
+            : session.sessionTypeLabel);
+    final paceSuffix = session.targetPaceMinSec != null
+        ? ' · ${formatPace(session.targetPaceMinSec)}'
+        : '';
+
+    return Row(
+      children: [
+        Icon(Icons.directions_run_rounded, size: 14, color: workoutColor),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: primaryMetric,
+                  style: AppTheme.tabularNums(
+                    TextStyle(
+                      color: workoutColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (paceSuffix.isNotEmpty)
+                  TextSpan(
+                    text: paceSuffix,
+                    style: AppTheme.tabularNums(
+                      TextStyle(
+                        color: t.muted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTrailingStatus(AppColorTokens t) {
+    switch (session.status) {
+      case 'completed':
+        return Icon(Icons.check_circle_rounded, size: 18, color: t.accent);
+      case 'needs_confirmation':
+        return Text(
+          'Konfirmasi',
+          style: TextStyle(
+            color: t.warning,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+          ),
+        );
+      case 'shifted':
+        return Text(
+          'Digeser',
+          style: TextStyle(
+            color: t.pace,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+          ),
+        );
+      case 'skipped':
+        return Text(
+          'Dilewati',
+          style: TextStyle(
+            color: t.muted,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        );
+      default:
+        return Icon(
+          Icons.chevron_right_rounded,
+          size: 18,
+          color: t.muted.withValues(alpha: 0.65),
+        );
+    }
+  }
+
+  DateTime? _parseYmd(String ymd) {
+    if (ymd.trim().isEmpty) return null;
+    return DateTime.tryParse('${ymd.trim()}T00:00:00');
   }
 
   Color _workoutAccentColor(AppColorTokens t, String sessionType) {
@@ -1585,21 +1667,6 @@ class _SessionTileCard extends StatelessWidget {
         return t.muted;
       default:
         return t.pace;
-    }
-  }
-
-  Color _statusColor(AppColorTokens t, String status) {
-    switch (status) {
-      case 'completed':
-        return t.accent;
-      case 'shifted':
-        return t.pace;
-      case 'needs_confirmation':
-        return t.warning;
-      case 'skipped':
-        return t.muted;
-      default:
-        return t.text;
     }
   }
 }

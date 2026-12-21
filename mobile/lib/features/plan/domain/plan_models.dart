@@ -205,6 +205,27 @@ class PlannedSessionModel {
     }
   }
 
+  String get sessionTypeLabel {
+    switch (sessionType) {
+      case 'easy':
+        return 'Easy Run';
+      case 'threshold':
+        return 'Threshold';
+      case 'interval':
+        return 'Interval';
+      case 'long':
+        return 'Long Run';
+      case 'strength':
+        return 'Strength';
+      case 'rest':
+        return 'Istirahat';
+      case 'race':
+        return 'Race Day';
+      default:
+        return sessionType;
+    }
+  }
+
   factory PlannedSessionModel.fromJson(Map<String, dynamic> json) {
     final rawSegments = json['segments'] as List<dynamic>? ?? const [];
     final rawLoad = json['targetLoad'];

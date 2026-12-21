@@ -26,6 +26,16 @@ export type SessionStatus =
   | 'skipped'
   | 'needs_confirmation';
 
+export type StrengthSegmentCategory =
+  | 'warmup'
+  | 'lower'
+  | 'upper_push'
+  | 'upper_pull'
+  | 'core'
+  | 'cooldown';
+
+export type StrengthSegmentEquipment = 'dumbbell' | 'bodyweight';
+
 export interface PlanSessionSegment {
   label: string;
   durationSec?: number;
@@ -33,6 +43,12 @@ export interface PlanSessionSegment {
   targetPaceMinSec?: number;
   targetPaceMaxSec?: number;
   zone?: string;
+  category?: StrengthSegmentCategory;
+  equipment?: StrengthSegmentEquipment;
+  sets?: number;
+  reps?: string;
+  restSec?: number;
+  description?: string;
 }
 
 export interface GeneratedPlannedSession {

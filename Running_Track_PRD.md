@@ -252,12 +252,18 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
 ### `FR-04` Tab Plan, Wizard Block & Auto-Shift
 - **FR-04.1 Wizard Block (4 Langkah):**
   1. Target Event (nama, jarak 5K/10K/HM/FM/custom, tanggal race, target waktu/pace).
-  2. Ketersediaan & Riwayat Singkat (hari latihan per minggu, hari long run, jam/volume mingguan awal).
+  2. Ketersediaan & Riwayat Singkat (hari latihan per minggu, hari long run, jam/volume mingguan awal, serta toggle **Strength Training Pendamping (Dumbbell-Only)** / `includeStrength` yang aktif secara default untuk menjadwalkan latihan kekuatan pelari dengan alat terbatas sepasang dumbbell + bodyweight).
   3. Pilihan Metodologi: **Threshold** (rekomendasi default), **Polarized**, **Pyramidal**, **Norwegian** (wajib menampilkan dialog/banner peringatan risiko beban jika volume/CTL saat ini di bawah ambang aman), **Daniels / VDOT**, **Base-building**.
   4. Ringkasan Program (fase Base → Build → Peak → Taper → Recovery, preview minggu pertama) → simpan & otomatis beralih dari mode `Free` ke `Training`.
-- **FR-04.2 Kalender & Detail Sesi:** Menampilkan kalender mingguan/bulanan dengan status sesi (`Selesai`, `Terjadwal`, `Digeser`, `Dilewati`, `Perlu konfirmasi`). `Detail Sesi` menampilkan target pace utama & target HR pendamping, struktur segmen (mis. `3×10' @ 4:50`), catatan pribadi, serta saran pakaian berdasarkan tipe sesi (`Easy` / `Speed` / `Long`).
+- **FR-04.2 Kalender & Detail Sesi:** Menampilkan kalender mingguan/bulanan dengan status sesi (`Selesai`, `Terjadwal`, `Digeser`, `Dilewati`, `Perlu konfirmasi`). `Detail Sesi` lari menampilkan target pace utama & target HR pendamping, struktur segmen (mis. `3×10' @ 4:50`), catatan pribadi, serta saran pakaian berdasarkan tipe sesi (`Easy` / `Speed` / `Long`).
+  - **Detail Sesi Strength (Dumbbell-Only):** Khusus sesi bertipe `strength`, `Detail Sesi` menampilkan target durasi (`30–40 mnt`), rentang HR (`60–80% LTHR`), fokus sesi, panduan intensitas (*RIR 2–3*), serta **Daftar Gerakan & Penjelasan per Workout** (kategori `Pemanasan`, `Lower Body`, `Upper Push`/`Upper Pull`, `Core`, `Pendinginan`) lengkap dengan `set × repetisi/durasi`, alat (`Dumbbell` / `Bodyweight`), waktu istirahat antar set, dan **penjelasan singkat teknik & fokus otot** untuk masing-masing gerakan.
+  - **Rotasi 4 Template Workout Dumbbell-Only:** Generator merotasikan 4 template sesuai hari dan fase latihan:
+    1. **Strength A — Lower Body & Upper Push (40 mnt)** *(Base/Build sesi 1)*: DB Goblet Squat, DB Romanian Deadlift (RDL), DB Reverse Lunge, Single-Leg DB Calf Raise, DB Floor Press / Push-Up, DB Overhead Shoulder Press, Dead Bug.
+    2. **Strength B — Posterior Chain, Upper Pull & Core (40 mnt)** *(Base/Build sesi 2)*: Single-Leg DB RDL, DB Glute Bridge, DB Lateral Lunge / Step-Up, DB Bent-Over Row, DB Hammer Curl / Rear Delt Fly, DB Farmer's Carry, Side Plank.
+    3. **Strength C — Full-Body Runner Power & Posture (35 mnt)** *(Peak)*: Light DB Squat-to-Press, DB Split Squat, Single-Arm DB Row, DB Calf Raise, Plank Shoulder Tap.
+    4. **Strength D — Deload Mobility & Light Full-Body (30 mnt)** *(Deload)*: Glute Bridge, Eccentric Calf Raise, Light DB Row & Shoulder Press, Dead Bug + Hip Mobility.
 - **FR-04.3 Pencocokan Aktivitas & Aturan 2 Lari/Hari:**
-  - Ketika aktivitas baru masuk di hari yang memiliki sesi terencana, backend mencocokkan otomatis berdasarkan tipe & jarak/durasi.
+  - Ketika aktivitas baru masuk di hari yang memiliki sesi terencana, backend mencocokkan otomatis berdasarkan tipe & jarak/durasi. Aktivitas `Strength` dari Intervals.icu (`WeightTraining`, `Workout`, `Crossfit`, `Core`) atau impor file hanya dicocokkan ke sesi `strength` (berbasis durasi & zona HR) dan tidak merebut slot sesi lari.
   - Jika ada 2 atau lebih lari pada hari yang sama, hanya **1 aktivitas dengan skor kecocokan tertinggi** yang tertaut ke sesi; sisanya otomatis berlabel `Tambahan`.
 - **FR-04.4 Hari Kosong & Auto-Shift + Undo:**
   - Jika hari latihan terlewat hingga hari berikutnya tanpa aktivitas, sistem menampilkan prompt `"Skip atau belum tercatat?"` (pilihan: *Skip sesi*, *Geser jadwal*, atau *Belum sinkron / Abaikan*).
@@ -274,6 +280,8 @@ Urutan tampilan halaman mengikuti tata letak `Hi-Fi – Wave 1`: **Ringkasan 3 K
 - Setiap kali auto-shift terjadi, menekan `Batalkan` mengembalikan tanggal seluruh sesi ke kondisi tepat sebelum pergeseran.
 - Setelah konfirmasi penghapusan plan, `Beranda` dan `Plan` langsung menampilkan Mode `Free` (`dailySuggestion` + target mingguan di Beranda, CTA Wizard Block di Plan), tanpa menghapus riwayat aktivitas maupun mengubah label sesi historis yang sudah tertaut.
 - Jika plan dihapus saat Mode `Jeda`, periode jeda aktif otomatis ditutup, dan block yang dibatalkan tidak muncul pada daftar `Riwayat Race`.
+- Saat `includeStrength` aktif, generator menjadwalkan maksimal 2 sesi `strength` per minggu pada fase Base/Build/Peak, 1 sesi ringan pada minggu Deload, dan 0 sesi pada Taper/Recovery sambil selalu menyisakan minimal 1 hari `rest` penuh.
+- Halaman `Detail Sesi` untuk sesi `strength` menampilkan daftar gerakan dumbbell-only (Lower + Upper + Core) beserta `set × repetisi/durasi`, alat, dan penjelasan teknik masing-masing workout.
 - Plan tidak pernah mencoba mengirim workout ke smartwatch Huawei.
 
 ---

@@ -34,6 +34,7 @@ class _BlockWizardScreenState extends ConsumerState<BlockWizardScreen> {
   int _trainingDaysPerWeek = 4;
   int _longRunDayOfWeek = 0; // 0 = Minggu
   final _initialVolumeKmController = TextEditingController();
+  bool _includeStrength = true;
 
   // Step 3: Metodologi
   String _methodology = 'threshold';
@@ -179,6 +180,7 @@ class _BlockWizardScreenState extends ConsumerState<BlockWizardScreen> {
       'trainingDaysPerWeek': _trainingDaysPerWeek,
       'longRunDayOfWeek': _longRunDayOfWeek,
       'initialWeeklyVolumeKm': ?initialVol,
+      'includeStrength': _includeStrength,
       if (includeConfirmRisk && _confirmRisk) 'confirmRisk': true,
     };
   }
@@ -629,6 +631,21 @@ class _BlockWizardScreenState extends ConsumerState<BlockWizardScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Volume Mingguan Awal (km, opsional)',
                     hintText: 'Otomatis dari riwayat 4 minggu terakhir',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _includeStrength,
+                  onChanged: (value) =>
+                      setState(() => _includeStrength = value),
+                  title: const Text(
+                    'Sertakan Strength Training (Dumbbell)',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    'Tambahkan sesi kekuatan khusus pelari (dumbbell-only) di hari non-lari.',
+                    style: TextStyle(color: t.muted, fontSize: 12),
                   ),
                 ),
               ],

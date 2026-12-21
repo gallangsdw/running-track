@@ -23,6 +23,7 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
     final t = context.tokens;
     final d = widget.detail;
     final showHrDrift = !d.isEstimated && d.hrDriftPct != null;
+    final isStrength = d.isStrength;
 
     return Column(
       children: [
@@ -41,7 +42,9 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Detail teknis · ${showHrDrift ? 9 : 8} metrik',
+                          isStrength
+                              ? 'Detail teknis · 5 metrik'
+                              : 'Detail teknis · ${showHrDrift ? 9 : 8} metrik',
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
@@ -65,57 +68,87 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
                   child: Wrap(
                     spacing: 12,
                     runSpacing: 12,
-                    children: [
-                      _MetricCell(
-                        label: 'GAP',
-                        value: formatPace(d.gapSec),
-                        color: t.pace,
-                      ),
-                      _MetricCell(
-                        label: 'NGP',
-                        value: formatPace(d.ngpSec),
-                        color: t.pace,
-                      ),
-                      _MetricCell(
-                        label: 'rTSS',
-                        value: d.rtss != null ? d.rtss!.round().toString() : '—',
-                      ),
-                      _MetricCell(
-                        label: 'hrTSS',
-                        value: d.hrtss != null
-                            ? d.hrtss!.round().toString()
-                            : '—',
-                        color: d.hrtss != null ? t.hr : t.muted,
-                      ),
-                      if (showHrDrift)
-                        _MetricCell(
-                          label: 'HR Drift',
-                          value: '${d.hrDriftPct!.toStringAsFixed(1)}%',
-                          color: d.hrDriftPct! >= 5 ? t.z4 : t.accent,
-                        ),
-                      _MetricCell(
-                        label: 'Efficiency Factor',
-                        value: d.efficiencyFactor != null
-                            ? d.efficiencyFactor!.toStringAsFixed(2)
-                            : '—',
-                      ),
-                      _MetricCell(
-                        label: 'Intensity Factor',
-                        value: d.intensityFactor != null
-                            ? d.intensityFactor!.toStringAsFixed(2)
-                            : '—',
-                      ),
-                      _MetricCell(
-                        label: 'Elevasi Naik',
-                        value: formatElevation(d.elevGainM),
-                      ),
-                      _MetricCell(
-                        label: 'Avg Cadence',
-                        value: d.avgCadence != null
-                            ? '${d.avgCadence} spm'
-                            : '—',
-                      ),
-                    ],
+                    children: isStrength
+                        ? [
+                            _MetricCell(
+                              label: 'Durasi Aktif',
+                              value: formatDurationClock(d.movingSec),
+                            ),
+                            _MetricCell(
+                              label: 'Total Waktu',
+                              value: formatDurationClock(d.elapsedSec),
+                            ),
+                            _MetricCell(
+                              label: 'HR Rata-rata',
+                              value: d.avgHr != null ? '${d.avgHr} bpm' : '—',
+                              color: d.avgHr != null ? t.hr : t.muted,
+                            ),
+                            _MetricCell(
+                              label: 'HR Maks',
+                              value: d.maxHr != null ? '${d.maxHr} bpm' : '—',
+                              color: d.maxHr != null ? t.hr : t.muted,
+                            ),
+                            _MetricCell(
+                              label: 'hrTSS',
+                              value: d.hrtss != null
+                                  ? d.hrtss!.round().toString()
+                                  : '—',
+                              color: d.hrtss != null ? t.fatigue : t.muted,
+                            ),
+                          ]
+                        : [
+                            _MetricCell(
+                              label: 'GAP',
+                              value: formatPace(d.gapSec),
+                              color: t.pace,
+                            ),
+                            _MetricCell(
+                              label: 'NGP',
+                              value: formatPace(d.ngpSec),
+                              color: t.pace,
+                            ),
+                            _MetricCell(
+                              label: 'rTSS',
+                              value: d.rtss != null
+                                  ? d.rtss!.round().toString()
+                                  : '—',
+                            ),
+                            _MetricCell(
+                              label: 'hrTSS',
+                              value: d.hrtss != null
+                                  ? d.hrtss!.round().toString()
+                                  : '—',
+                              color: d.hrtss != null ? t.hr : t.muted,
+                            ),
+                            if (showHrDrift)
+                              _MetricCell(
+                                label: 'HR Drift',
+                                value: '${d.hrDriftPct!.toStringAsFixed(1)}%',
+                                color: d.hrDriftPct! >= 5 ? t.z4 : t.accent,
+                              ),
+                            _MetricCell(
+                              label: 'Efficiency Factor',
+                              value: d.efficiencyFactor != null
+                                  ? d.efficiencyFactor!.toStringAsFixed(2)
+                                  : '—',
+                            ),
+                            _MetricCell(
+                              label: 'Intensity Factor',
+                              value: d.intensityFactor != null
+                                  ? d.intensityFactor!.toStringAsFixed(2)
+                                  : '—',
+                            ),
+                            _MetricCell(
+                              label: 'Elevasi Naik',
+                              value: formatElevation(d.elevGainM),
+                            ),
+                            _MetricCell(
+                              label: 'Avg Cadence',
+                              value: d.avgCadence != null
+                                  ? '${d.avgCadence} spm'
+                                  : '—',
+                            ),
+                          ],
                   ),
                 ),
               ],
@@ -136,10 +169,12 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
                   ),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Penjelasan · 6 istilah',
-                          style: TextStyle(
+                          isStrength
+                              ? 'Penjelasan · 2 istilah'
+                              : 'Penjelasan · 6 istilah',
+                          style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -157,43 +192,57 @@ class _TechnicalDetailsSectionState extends State<TechnicalDetailsSection> {
               ),
               if (_showGlossary) ...[
                 Divider(color: t.line, height: 1),
-                const Padding(
-                  padding: EdgeInsets.all(16),
+                Padding(
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _GlossaryItem(
-                        term: 'GAP (Grade Adjusted Pace)',
-                        desc:
-                            'Perkiraan pace setara di jalan datar setelah memperhitungkan tanjakan dan turunan.',
-                      ),
-                      _GlossaryItem(
-                        term: 'NGP (Normalized Graded Pace)',
-                        desc:
-                            'Rata-rata bobot pace dari variasi kecepatan dan elevasi, menjadi dasar perhitungan rTSS.',
-                      ),
-                      _GlossaryItem(
-                        term: 'rTSS & hrTSS',
-                        desc:
-                            'Skor beban latihan dari kecepatan/pace (rTSS) dan detak jantung (hrTSS) relatif terhadap ambang Anda.',
-                      ),
-                      _GlossaryItem(
-                        term: 'HR Drift (Decoupling)',
-                        desc:
-                            'Persentase kenaikan detak jantung pada pace yang relatif stabil. Nilai > 5% menandakan kelelahan aerobik atau dehidrasi.',
-                      ),
-                      _GlossaryItem(
-                        term: 'Efficiency Factor (EF)',
-                        desc:
-                            'Rasio kecepatan terhadap detak jantung. Tren EF yang naik pada lari santai menunjukkan kebugaran aerobik membaik.',
-                      ),
-                      _GlossaryItem(
-                        term: 'Intensity Factor (IF)',
-                        desc:
-                            'Perbandingan intensitas sesi terhadap Threshold Pace Anda (1.00 = tepat di kecepatan ambang).',
-                        isLast: true,
-                      ),
-                    ],
+                    children: isStrength
+                        ? const [
+                            _GlossaryItem(
+                              term: 'hrTSS (Heart Rate Training Stress Score)',
+                              desc:
+                                  'Skor beban latihan berbasis detak jantung dan durasi sesi terhadap ambang LTHR Anda.',
+                            ),
+                            _GlossaryItem(
+                              term: 'Zona HR (% LTHR)',
+                              desc:
+                                  'Distribusi waktu detak jantung di tiap zona intensitas (Z1–Z5) selama sesi strength berlangsung.',
+                              isLast: true,
+                            ),
+                          ]
+                        : const [
+                            _GlossaryItem(
+                              term: 'GAP (Grade Adjusted Pace)',
+                              desc:
+                                  'Perkiraan pace setara di jalan datar setelah memperhitungkan tanjakan dan turunan.',
+                            ),
+                            _GlossaryItem(
+                              term: 'NGP (Normalized Graded Pace)',
+                              desc:
+                                  'Rata-rata bobot pace dari variasi kecepatan dan elevasi, menjadi dasar perhitungan rTSS.',
+                            ),
+                            _GlossaryItem(
+                              term: 'rTSS & hrTSS',
+                              desc:
+                                  'Skor beban latihan dari kecepatan/pace (rTSS) dan detak jantung (hrTSS) relatif terhadap ambang Anda.',
+                            ),
+                            _GlossaryItem(
+                              term: 'HR Drift (Decoupling)',
+                              desc:
+                                  'Persentase kenaikan detak jantung pada pace yang relatif stabil. Nilai > 5% menandakan kelelahan aerobik atau dehidrasi.',
+                            ),
+                            _GlossaryItem(
+                              term: 'Efficiency Factor (EF)',
+                              desc:
+                                  'Rasio kecepatan terhadap detak jantung. Tren EF yang naik pada lari santai menunjukkan kebugaran aerobik membaik.',
+                            ),
+                            _GlossaryItem(
+                              term: 'Intensity Factor (IF)',
+                              desc:
+                                  'Perbandingan intensitas sesi terhadap Threshold Pace Anda (1.00 = tepat di kecepatan ambang).',
+                              isLast: true,
+                            ),
+                          ],
                   ),
                 ),
               ],

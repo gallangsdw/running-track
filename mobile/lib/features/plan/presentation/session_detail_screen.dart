@@ -296,6 +296,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
   }
 
   Widget _buildSegmentsCard(AppColorTokens t, PlannedSessionModel session) {
+    final isStrength = session.sessionType == 'strength';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -303,7 +304,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'STRUKTUR SEGMEN',
+              isStrength ? 'MENU WORKOUT' : 'STRUKTUR SEGMEN',
               style: TextStyle(
                 color: t.muted,
                 fontSize: 11,
@@ -313,15 +314,71 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
             ),
             const SizedBox(height: 10),
             ...session.segments.map((seg) {
-              final details = <String>[
-                if (seg.distanceM != null)
-                  formatDistanceKm(seg.distanceM, decimals: 1),
+              final isRunningCompact = seg.sets == null &&
+                  seg.reps == null &&
+                  seg.description == null;
+
+              if (isRunningCompact) {
+                final details = <String>[
+                  if (seg.distanceM != null)
+                    formatDistanceKm(seg.distanceM, decimals: 1),
+                  if (seg.durationSec != null) formatDuration(seg.durationSec),
+                  if (seg.targetPaceMinSec != null ||
+                      seg.targetPaceMaxSec != null)
+                    _formatPaceRange(
+                      seg.targetPaceMinSec,
+                      seg.targetPaceMaxSec,
+                    ),
+                  if (seg.zone != null) seg.zone!.toUpperCase(),
+                ];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: t.surface2,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: t.line),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          seg.label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        details.join(' · '),
+                        style: AppTheme.tabularNums(
+                          TextStyle(
+                            color: t.muted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final setsReps = seg.sets != null && seg.reps != null
+                  ? '${seg.sets}×${seg.reps}'
+                  : seg.sets != null
+                      ? '${seg.sets} set'
+                      : seg.reps;
+              final metaParts = <String>[
+                if (setsReps != null && setsReps.isNotEmpty) setsReps,
+                if (seg.restSec != null && seg.restSec! > 0)
+                  'Istirahat ${seg.restSec} dtk',
                 if (seg.durationSec != null) formatDuration(seg.durationSec),
-                if (seg.targetPaceMinSec != null ||
-                    seg.targetPaceMaxSec != null)
-                  _formatPaceRange(seg.targetPaceMinSec, seg.targetPaceMaxSec),
-                if (seg.zone != null) seg.zone!.toUpperCase(),
               ];
+              final categoryLabel = seg.categoryLabel;
+              final equipmentLabel = seg.equipmentLabel;
+
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
@@ -330,32 +387,86 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: t.line),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        seg.label,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          seg.label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        if (categoryLabel != null && categoryLabel.isNotEmpty)
+                          _buildSegmentBadge(
+                            label: categoryLabel,
+                            color: t.fatigue,
+                          ),
+                        if (equipmentLabel != null && equipmentLabel.isNotEmpty)
+                          _buildSegmentBadge(
+                            label: equipmentLabel,
+                            color: seg.equipment == 'dumbbell'
+                                ? t.accent
+                                : t.muted,
+                          ),
+                      ],
+                    ),
+                    if (metaParts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        metaParts.join(' · '),
+                        style: AppTheme.tabularNums(
+                          TextStyle(
+                            color: t.text,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    Text(
-                      details.join(' · '),
-                      style: AppTheme.tabularNums(
-                        TextStyle(
+                    ],
+                    if (seg.description != null &&
+                        seg.description!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        seg.description!,
+                        style: TextStyle(
                           color: t.muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          height: 1.4,
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               );
             }),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSegmentBadge({
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

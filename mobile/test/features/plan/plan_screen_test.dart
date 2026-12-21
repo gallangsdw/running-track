@@ -15,6 +15,7 @@ import 'package:running_track/features/plan/domain/plan_models.dart';
 import 'package:running_track/features/plan/plan_screen.dart';
 import 'package:running_track/features/plan/presentation/block_wizard_screen.dart';
 import 'package:running_track/features/plan/presentation/plan_controller.dart';
+import 'package:running_track/features/plan/presentation/session_detail_screen.dart';
 
 class _StubHomeController extends HomeController {
   _StubHomeController({
@@ -80,10 +81,24 @@ class _CancelFlowPlanRepository extends PlanRepository {
 }
 
 class _FakePlanRepository extends PlanRepository {
-  _FakePlanRepository({required super.dio, required super.database});
+  _FakePlanRepository({
+    required super.dio,
+    required super.database,
+    this.sessionDetail,
+  });
+
+  final SessionDetailData? sessionDetail;
+  Map<String, dynamic>? lastPreviewPayload;
+
+  @override
+  Future<SessionDetailData> fetchSessionDetail(String sessionId) async {
+    if (sessionDetail != null) return sessionDetail!;
+    return super.fetchSessionDetail(sessionId);
+  }
 
   @override
   Future<BlockPreviewData> previewBlock(Map<String, dynamic> payload) async {
+    lastPreviewPayload = Map<String, dynamic>.from(payload);
     final isNorwegian = payload['methodology'] == 'norwegian';
     return BlockPreviewData(
       methodology: payload['methodology'] as String,
@@ -497,6 +512,209 @@ void main() {
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     expect(homeController.state.summary?.appMode, 'free');
     expect(homeController.state.summary?.modeTile.pendingMissedSession, isNull);
+  });
+
+  test('PlanSessionSegment.fromJson mem-parsing segmen lari dan strength secara defensif', () {
+    final runningSeg = PlanSessionSegment.fromJson({
+      'label': 'Pemanasan',
+      'durationSec': 600,
+      'distanceM': 1500,
+      'targetPaceMinSec': 360,
+      'targetPaceMaxSec': 390,
+      'zone': 'z1',
+    });
+    expect(runningSeg.label, 'Pemanasan');
+    expect(runningSeg.category, isNull);
+    expect(runningSeg.equipment, isNull);
+    expect(runningSeg.sets, isNull);
+    expect(runningSeg.reps, isNull);
+    expect(runningSeg.restSec, isNull);
+    expect(runningSeg.description, isNull);
+
+    final strengthSeg = PlanSessionSegment.fromJson({
+      'label': 'DB Goblet Squat',
+      'category': 'lower',
+      'equipment': 'dumbbell',
+      'sets': 3,
+      'reps': '10',
+      'restSec': 60,
+      'zone': 'Z2',
+      'description': 'Pegang 1 dumbbell di depan dada untuk quadriceps.',
+    });
+    expect(strengthSeg.label, 'DB Goblet Squat');
+    expect(strengthSeg.categoryLabel, 'Lower');
+    expect(strengthSeg.equipmentLabel, 'Dumbbell');
+    expect(strengthSeg.sets, 3);
+    expect(strengthSeg.reps, '10');
+    expect(strengthSeg.restSec, 60);
+    expect(
+      strengthSeg.description,
+      'Pegang 1 dumbbell di depan dada untuk quadriceps.',
+    );
+  });
+
+  testWidgets('SessionDetailScreen merender MENU WORKOUT untuk sesi strength dan STRUKTUR SEGMEN untuk sesi lari',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final dio = Dio();
+
+    final strengthRepo = _FakePlanRepository(
+      dio: dio,
+      database: db,
+      sessionDetail: const SessionDetailData(
+        session: PlannedSessionModel(
+          id: 's-str',
+          blockId: 'b1',
+          scheduledDate: '2026-12-10',
+          phase: 'base',
+          sessionType: 'strength',
+          title: 'Strength A — Lower Body & Upper Push',
+          targetDurationSec: 2400,
+          segments: [
+            PlanSessionSegment(
+              label: 'DB Goblet Squat',
+              category: 'lower',
+              equipment: 'dumbbell',
+              sets: 3,
+              reps: '10',
+              restSec: 60,
+              zone: 'Z2',
+              description:
+                  'Pegang 1 dumbbell di depan dada. Turun perlahan hingga paha sejajar lantai.',
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          planRepositoryProvider.overrideWithValue(strengthRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const SessionDetailScreen(
+            key: ValueKey('s-str'),
+            sessionId: 's-str',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('MENU WORKOUT'), findsOneWidget);
+    expect(find.text('STRUKTUR SEGMEN'), findsNothing);
+    expect(find.text('DB Goblet Squat'), findsOneWidget);
+    expect(find.text('Lower'), findsOneWidget);
+    expect(find.text('Dumbbell'), findsOneWidget);
+    expect(find.text('3×10 · Istirahat 60 dtk'), findsOneWidget);
+    expect(
+      find.text(
+        'Pegang 1 dumbbell di depan dada. Turun perlahan hingga paha sejajar lantai.',
+      ),
+      findsOneWidget,
+    );
+
+    final runRepo = _FakePlanRepository(
+      dio: dio,
+      database: db,
+      sessionDetail: const SessionDetailData(
+        session: PlannedSessionModel(
+          id: 's-run',
+          blockId: 'b1',
+          scheduledDate: '2026-12-11',
+          phase: 'base',
+          sessionType: 'easy',
+          title: 'Easy Aerobik',
+          targetDistanceM: 8000,
+          targetDurationSec: 2700,
+          segments: [
+            PlanSessionSegment(
+              label: 'Easy Run',
+              distanceM: 8000,
+              durationSec: 2700,
+              targetPaceMinSec: 330,
+              targetPaceMaxSec: 360,
+              zone: 'z2',
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          planRepositoryProvider.overrideWithValue(runRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const SessionDetailScreen(
+            key: ValueKey('s-run'),
+            sessionId: 's-run',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('STRUKTUR SEGMEN'), findsOneWidget);
+    expect(find.text('MENU WORKOUT'), findsNothing);
+    expect(find.text('Easy Run'), findsOneWidget);
+    expect(find.textContaining('8,0 km'), findsWidgets);
+  });
+
+  testWidgets('BlockWizardScreen mengirim includeStrength sesuai toggle di Langkah 2',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _FakePlanRepository(dio: Dio(), database: db);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          planRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const BlockWizardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Step 1
+    await tester.enterText(find.byType(TextField).first, 'Jakarta HM');
+    await tester.ensureVisible(find.text('Lanjut: Ketersediaan'));
+    await tester.tap(find.text('Lanjut: Ketersediaan'));
+    await tester.pumpAndSettle();
+
+    // Step 2: verifikasi toggle strength default aktif lalu matikan
+    expect(find.text('Sertakan Strength Training (Dumbbell)'), findsOneWidget);
+    final switchWidget = tester.widget<SwitchListTile>(
+      find.byType(SwitchListTile),
+    );
+    expect(switchWidget.value, isTrue);
+
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Lanjut: Metodologi'));
+    await tester.tap(find.text('Lanjut: Metodologi'));
+    await tester.pumpAndSettle();
+
+    // Step 3: Lihat Preview
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lihat Preview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat Preview'));
+    await tester.pumpAndSettle();
+
+    expect(repo.lastPreviewPayload?['includeStrength'], isFalse);
   });
 }
 

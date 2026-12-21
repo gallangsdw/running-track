@@ -65,6 +65,12 @@ class PlanSessionSegment {
     this.targetPaceMinSec,
     this.targetPaceMaxSec,
     this.zone,
+    this.category,
+    this.equipment,
+    this.sets,
+    this.reps,
+    this.restSec,
+    this.description,
   });
 
   final String label;
@@ -73,6 +79,42 @@ class PlanSessionSegment {
   final int? targetPaceMinSec;
   final int? targetPaceMaxSec;
   final String? zone;
+  final String? category;
+  final String? equipment;
+  final int? sets;
+  final String? reps;
+  final int? restSec;
+  final String? description;
+
+  String? get categoryLabel {
+    switch (category) {
+      case 'lower':
+        return 'Lower';
+      case 'upper_push':
+        return 'Upper Push';
+      case 'upper_pull':
+        return 'Upper Pull';
+      case 'core':
+        return 'Core';
+      case 'warmup':
+        return 'Pemanasan';
+      case 'cooldown':
+        return 'Pendinginan';
+      default:
+        return category;
+    }
+  }
+
+  String? get equipmentLabel {
+    switch (equipment) {
+      case 'dumbbell':
+        return 'Dumbbell';
+      case 'bodyweight':
+        return 'Bodyweight';
+      default:
+        return equipment;
+    }
+  }
 
   factory PlanSessionSegment.fromJson(Map<String, dynamic> json) {
     return PlanSessionSegment(
@@ -82,6 +124,12 @@ class PlanSessionSegment {
       targetPaceMinSec: (json['targetPaceMinSec'] as num?)?.round(),
       targetPaceMaxSec: (json['targetPaceMaxSec'] as num?)?.round(),
       zone: json['zone'] as String?,
+      category: json['category'] as String?,
+      equipment: json['equipment'] as String?,
+      sets: (json['sets'] as num?)?.round(),
+      reps: json['reps']?.toString(),
+      restSec: (json['restSec'] as num?)?.round(),
+      description: json['description'] as String?,
     );
   }
 }

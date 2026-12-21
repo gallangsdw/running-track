@@ -321,4 +321,82 @@ describe('Plan Engine — block-generator', () => {
       expect(weekRest.length).toBeGreaterThanOrEqual(1);
     }
   });
+
+  it('rotates Strength A/B/C/D dumbbell-only workout templates with complete segment metadata', () => {
+    const block = generateTrainingBlock({
+      eventName: 'Target 10K',
+      eventDistanceM: 10_000,
+      startDate: '2026-12-08',
+      eventDate: '2027-01-31',
+      targetTimeSec: 4200,
+      methodology: 'threshold',
+      trainingDaysPerWeek: 4,
+      longRunDayOfWeek: 0,
+      initialWeeklyVolumeKm: 18,
+      currentCtl: 20,
+      lthr: 170,
+      includeStrength: true,
+    });
+
+    const strengthSessions = block.sessions.filter(
+      (s) => s.sessionType === 'strength',
+    );
+    const titles = strengthSessions.map((s) => s.title);
+
+    // Build / Base minggu non-deload: Strength A & B
+    expect(titles.some((t) => t.startsWith('Strength A'))).toBe(true);
+    expect(titles.some((t) => t.startsWith('Strength B'))).toBe(true);
+    // Peak: Strength C
+    const peakStrength = strengthSessions.filter((s) => s.phase === 'peak');
+    expect(peakStrength.length).toBeGreaterThan(0);
+    expect(peakStrength.every((s) => s.title.startsWith('Strength C'))).toBe(
+      true,
+    );
+    // Deload (week 4: 2026-12-28..2027-01-03): Strength D
+    const deloadWeek = block.weeklySummary.find((w) => w.isDeload);
+    expect(deloadWeek).toBeDefined();
+    const deloadIdx = block.weeklySummary.indexOf(deloadWeek!);
+    const deloadEnd =
+      block.weeklySummary[deloadIdx + 1]?.startDate ?? '2027-02-01';
+    const deloadStrength = strengthSessions.filter(
+      (s) =>
+        s.scheduledDate >= deloadWeek!.startDate &&
+        s.scheduledDate < deloadEnd,
+    );
+    expect(deloadStrength).toHaveLength(1);
+    expect(deloadStrength[0].title).toContain('Strength D');
+    expect(deloadStrength[0].targetDurationSec).toBe(1800);
+
+    // Verifikasi durasi, HR 60-80% LTHR, dan kelengkapan segmen pada seluruh sesi strength
+    const validCategories = new Set([
+      'warmup',
+      'lower',
+      'upper_push',
+      'upper_pull',
+      'core',
+      'cooldown',
+    ]);
+    for (const s of strengthSessions) {
+      expect(s.targetDistanceM).toBeNull();
+      expect(s.targetHrMin).toBe(Math.round(170 * 0.6));
+      expect(s.targetHrMax).toBe(Math.round(170 * 0.8));
+      if (s.title.startsWith('Strength A') || s.title.startsWith('Strength B')) {
+        expect(s.targetDurationSec).toBe(2400);
+      } else if (s.title.startsWith('Strength C')) {
+        expect(s.targetDurationSec).toBe(2100);
+      }
+
+      expect(s.segments.length).toBeGreaterThanOrEqual(6);
+      for (const seg of s.segments) {
+        expect(validCategories.has(seg.category!)).toBe(true);
+        expect(['dumbbell', 'bodyweight']).toContain(seg.equipment);
+        expect(seg.description?.trim().length).toBeGreaterThan(10);
+        if (seg.category !== 'warmup' && seg.category !== 'cooldown') {
+          expect(seg.sets).toBeGreaterThan(0);
+          expect(seg.reps?.trim().length).toBeGreaterThan(0);
+          expect(seg.restSec).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
 });

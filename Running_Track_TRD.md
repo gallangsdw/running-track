@@ -382,12 +382,38 @@ Block dibagi ke dalam 4 fase berurutan sesuai sisa minggu menuju `race_date`: **
 2. Setiap **3–4 minggu**, generator wajib menyisipkan 1 minggu *deload/cutback* (penurunan volume **20–25%**).
 3. Dilarang menempatkan 2 sesi *quality* (`Threshold`, `Interval`, `Long Run`) pada dua hari berturut-turut.
 
+#### Jadwal & Template Workout Strength Training (Dumbbell-Only)
+- **Aturan Penempatan Slot (`includeStrength !== false`):**
+  - Fase `base`, `build`, `peak`: menjadwalkan **1–2× sesi `strength`** pada slot hari non-lari (`rest`), selama tetap menyisakan minimal **1 hari `rest` penuh** dalam minggu tersebut.
+  - Minggu *deload*: maksimal **1× sesi `strength`** berintensitas ringan.
+  - Fase `taper` & `recovery`, serta `H-1` sebelum tanggal race: **0× sesi `strength`**.
+  - Sesi `strength` tidak termasuk `QUALITY_TYPES` lari, memiliki `target_distance_m = null` (tidak memengaruhi anggaran jarak lari mingguan maupun `weeklySummary.plannedDistanceKm`), dan menargetkan HR `60–80% LTHR` (RIR 2–3).
+- **4 Template Workout Dumbbell-Only:**
+
+| Template | Fase & Rotasi | Durasi | Fokus | Daftar Gerakan (Lower + Upper + Core) |
+|---|---|---|---|---|
+| **Strength A — Lower Body & Upper Push** | Base / Build (sesi 1) | 40 mnt | Kekuatan tungkai dasar & dorong upper body | Pemanasan Mobilitas (5'), DB Goblet Squat (`3×10`), DB Romanian Deadlift (`3×10`), DB Reverse Lunge (`3×8/kaki`), Single-Leg DB Calf Raise (`3×12/kaki`), DB Floor Press / Push-Up (`3×10–12`), DB Overhead Shoulder Press (`3×10`), Dead Bug (`2×12`), Pendinginan (5') |
+| **Strength B — Posterior Chain, Upper Pull & Core** | Base / Build (sesi 2) | 40 mnt | Rantai posterior, postur punggung & stabilitas core | Pemanasan Mobilitas (5'), Single-Leg DB RDL (`3×8/kaki`), DB Glute Bridge (`3×12`), DB Lateral Lunge / Step-Up (`3×8/kaki`), DB Bent-Over Row (`3×10–12`), DB Hammer Curl / Rear Delt Fly (`2×12`), DB Farmer's Carry (`2×35"`), Side Plank (`2×30"/sisi`), Pendinginan (5') |
+| **Strength C — Full-Body Runner Power & Posture** | Peak (sesi 1 & 2) | 35 mnt | Power ringan & menjaga postur tanpa DOMS berat | Pemanasan Mobilitas (5'), Light DB Squat-to-Press (`3×8`), DB Split Squat (`3×8/kaki`), Single-Arm DB Row (`3×10/sisi`), DB Calf Raise (`3×12`), Plank Shoulder Tap (`3×12`), Pendinginan (5') |
+| **Strength D — Deload Mobility & Light Full-Body** | Deload (1×/minggu) | 30 mnt | Aktivasi ringan & mobilitas pinggul/pergelangan | Pemanasan Mobilitas (5'), Glute Bridge (`2×12`), Eccentric Calf Raise (`2×12`), Light DB Row & Shoulder Press (`2×10`), Dead Bug (`2×10`), Pendinginan & Hip Mobility (5') |
+
+- **Kontrak Payload JSONB `planned_sessions.segments` (Additive untuk `Detail Sesi`):**
+  Setiap elemen `PlanSessionSegment` mempertahankan field eksisting (`label`, `durationSec`, `distanceM`, `targetPaceMinSec`, `targetPaceMaxSec`, `zone`) dan diperkaya secara opsional (*additive*) untuk penjelasan masing-masing workout di halaman `Detail Sesi`:
+  - `category?: 'warmup' | 'lower' | 'upper_push' | 'upper_pull' | 'core' | 'cooldown'`
+  - `equipment?: 'dumbbell' | 'bodyweight'`
+  - `sets?: number`
+  - `reps?: string` (mis. `'10'`, `'8/kaki'`, `'30"'`)
+  - `restSec?: number`
+  - `description?: string` (penjelasan teknik & fokus otot gerakan)
+
 ### 5.2 Algoritma Auto-Match & Aturan 2 Lari/Hari
-Saat aktivitas `Run` baru tersimpan pada tanggal $D$:
+Saat aktivitas baru tersimpan pada tanggal $D$:
 1. Ambil seluruh `planned_sessions` yang berstatus `scheduled` pada tanggal $D$ (atau $\pm 0$ hari pada mode `Training`).
 2. Jika tidak ada sesi rencana atau mode bukan `Training`, tandai aktivitas sebagai `extra` (`Tambahan`).
-3. Jika sudah ada aktivitas lain yang tertaut pada sesi tanggal $D$, hitung ulang skor kecocokan semua kandidat aktivitas di tanggal $D$:
-   $$\text{MatchScore} = 0.50 \cdot \text{DistanceFit} + 0.30 \cdot \text{DurationFit} + 0.20 \cdot \text{ZoneFit}$$
+3. **Pemisahan Tipe Sport (`Strength` vs Lari):** Aktivitas dengan `sport_type = 'Strength'` hanya dapat dipasangkan ke sesi dengan `session_type = 'strength'`, sedangkan aktivitas lari (`Run`, `TrailRun`, `VirtualRun`) hanya dapat dipasangkan ke sesi lari. Kandidat di luar pasangan tersebut otomatis menjadi `extra`.
+4. Jika sudah ada aktivitas lain yang tertaut pada sesi tanggal $D$, hitung ulang skor kecocokan semua kandidat yang memenuhi syarat di tanggal $D$:
+   - Untuk sesi lari: $\text{MatchScore} = 0.50 \cdot \text{DistanceFit} + 0.30 \cdot \text{DurationFit} + 0.20 \cdot \text{ZoneFit}$
+   - Untuk sesi `strength`: $\text{MatchScore} = 0.70 \cdot \text{DurationFit} + 0.30 \cdot \text{ZoneFit}$
    Aktivitas dengan `MatchScore` tertinggi menjadi `linked_activity_id`, sedangkan aktivitas lainnya otomatis berstatus `extra` (`Tambahan`) dengan `impact_analysis.verdict = "extra"`.
 
 ### 5.3 Hari Kosong, Auto-Shift & Mekanisme Undo
@@ -454,12 +480,12 @@ erDiagram
 | `users` | `id (uuid PK)`, `email (unique)`, `password_hash (nullable)`, `google_sub (unique nullable)`, `name`, `created_at` | Mendukung login Email/Password maupun Google Sign-In. |
 | `user_integrations` | `id (uuid PK)`, `user_id (FK)`, `provider ('intervals_icu')`, `athlete_id`, `auth_mode ('api_key' / 'oauth2')`, `encrypted_credentials (text)`, `webhook_secret`, `last_sync_at`, `status` | `encrypted_credentials` dienkripsi `AES-256-GCM`. Unique `(user_id, provider)`. |
 | `user_training_settings` | `user_id (uuid PK/FK)`, `zone_model (default 'hr_zones')`, `threshold_pace_sec (int)`, `lthr (int)`, `hr_max (int)`, `vdot (numeric)`, `target_race_distance_m`, `target_race_time_sec`, `weekly_target_distance_m (int nullable)`, `theme ('dark'/'light')`, `home_tile_prefs (jsonb)` | `zone_model` memakai `'hr_zones' \| 'threshold_pace' \| 'daniels_vdot' \| 'event_based'` dengan default `'hr_zones'` (Friel `% LTHR`). Perubahan nilai zona memicu recalculation job. `weekly_target_distance_m` menyimpan target jarak mingguan Mode `Free` (opsional, fallback otomatis §4.5 bila `NULL`). |
-| `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `title (text nullable)`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `title` bersifat opsional (diisi nama dari provider/impor/edit user atau fallback rule-based §4.4). `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
+| `activities` | `id (uuid PK)`, `user_id (FK)`, `external_source`, `external_id`, `sport_type (text default 'Run')`, `title (text nullable)`, `started_at (timestamptz)`, `distance_m`, `elapsed_sec`, `moving_sec`, `avg_pace_sec`, `gap_sec`, `ngp_sec`, `avg_hr`, `max_hr`, `elev_gain_m`, `avg_cadence`, `rtss (numeric)`, `hrtss (numeric)`, `hr_drift_pct (numeric)`, `efficiency_factor (numeric)`, `zone_seconds (jsonb)`, `impact_analysis (jsonb)`, `stream_r2_key`, `stream_preview (jsonb)`, `is_estimated (bool)`, `match_status ('unlinked'/'linked'/'extra')`, `planned_session_id (FK nullable)` | Index unik `(user_id, external_source, external_id)`; index `(user_id, started_at DESC)`. `sport_type` bernilai `'Run' \| 'TrailRun' \| 'VirtualRun' \| 'Strength'`. `title` bersifat opsional (diisi nama dari provider/impor/edit user atau fallback rule-based §4.4). `stream_preview` menyimpan 450 titik hasil LTTB untuk respon super cepat. |
 | `activity_laps` | `id (uuid PK)`, `activity_id (FK)`, `lap_index`, `distance_m`, `duration_sec`, `avg_pace_sec`, `avg_hr`, `elev_gain_m`, `avg_cadence` | Index `(activity_id, lap_index)`. |
 | `personal_bests` | `id (uuid PK)`, `user_id (FK)`, `distance_bucket ('1k'/'5k'/'10k'/'hm'/'fm')`, `activity_id (FK)`, `elapsed_sec`, `achieved_at` | Unique `(user_id, distance_bucket)`. |
 | `daily_wellness` | `id (uuid PK)`, `user_id (FK)`, `date (date)`, `sleep_score`, `sleep_sec`, `rhr`, `vo2max`, `hrv_rmssd`, `daily_load`, `ctl`, `atl`, `tsb`, `readiness_score`, `readiness_status`, `recovery_hours_eod` | Unique `(user_id, date)`. |
 | `training_blocks` | `id (uuid PK)`, `user_id (FK)`, `event_name`, `event_distance_m`, `event_date (date)`, `target_time_sec`, `methodology`, `status ('active'/'recovery'/'completed'/'cancelled')`, `recovery_end_date`, `created_at` | Hanya boleh 1 block `active` / `recovery` per user (`partial unique index`). |
-| `planned_sessions` | `id (uuid PK)`, `block_id (FK)`, `user_id (FK)`, `scheduled_date (date)`, `phase ('base'/'build'/'peak'/'taper'/'recovery')`, `session_type ('easy'/'threshold'/'interval'/'long'/'rest'/'race')`, `title`, `target_distance_m`, `target_duration_sec`, `target_pace_min_sec`, `target_pace_max_sec`, `target_hr_min`, `target_hr_max`, `target_load`, `segments (jsonb)`, `notes`, `status ('scheduled'/'completed'/'shifted'/'skipped'/'needs_confirmation')`, `linked_activity_id (FK nullable)` | Index `(user_id, scheduled_date)`. |
+| `planned_sessions` | `id (uuid PK)`, `block_id (FK)`, `user_id (FK)`, `scheduled_date (date)`, `phase ('base'/'build'/'peak'/'taper'/'recovery')`, `session_type ('easy'/'threshold'/'interval'/'long'/'strength'/'rest'/'race')`, `title`, `target_distance_m`, `target_duration_sec`, `target_pace_min_sec`, `target_pace_max_sec`, `target_hr_min`, `target_hr_max`, `target_load`, `segments (jsonb)`, `notes`, `status ('scheduled'/'completed'/'shifted'/'skipped'/'needs_confirmation')`, `linked_activity_id (FK nullable)` | Index `(user_id, scheduled_date)`. Untuk `session_type = 'strength'`, `segments (jsonb)` menyimpan daftar gerakan dumbbell-only beserta `category`, `equipment`, `sets`, `reps`, `restSec`, dan `description` untuk halaman `Detail Sesi`. |
 | `plan_revisions` | `id (uuid PK)`, `block_id (FK)`, `reason`, `snapshot_sessions (jsonb)`, `is_undone (bool)`, `created_at` | Menyimpan state sebelum auto-shift untuk fungsi Undo 1 klik. |
 | `pause_periods` | `id (uuid PK)`, `user_id (FK)`, `block_id (FK nullable)`, `reason ('injury'/'sick'/'busy')`, `started_at`, `planned_end_date`, `ended_at (nullable)` | Menandai mode aktif `Jeda`. |
 | `gears` | `id (uuid PK)`, `user_id (FK)`, `type ('shoe'/'apparel')`, `name`, `brand`, `total_distance_m`, `max_distance_m`, `session_tags (text[])`, `is_default`, `is_retired` | `session_tags` bernilai `['easy','speed','long']` untuk saran pakaian. |
@@ -627,6 +653,24 @@ Seluruh field v1.0 tetap dipertahankan tanpa mengubah struktur atau tipe yang su
 4. **`DELETE /api/v1/plan/current` & `GET /api/v1/plan/races`:**
    - `DELETE /api/v1/plan/current`: membatalkan block `active`/`recovery` via soft-cancel (§5.5) dan menutup jeda aktif. Respon `200 OK`: `{ "mode": "free", "cancelledBlockId": "<uuid>", "closedPauseCount": 0 }`; mengembalikan `404 Not Found` apabila user tidak memiliki block `active` / `recovery`.
    - `GET /api/v1/plan/races`: hanya mengembalikan block dengan `status != 'cancelled'` (block yang dibatalkan disembunyikan dari Riwayat Race).
+5. **`GET /api/v1/plan/sessions/:id` & `POST /api/v1/plan/blocks[/preview]` (Detail Sesi Strength & Penjelasan Workout):**
+   - `POST /api/v1/plan/blocks/preview` dan `POST /api/v1/plan/blocks` menerima field opsional `includeStrength?: boolean` (default `true`).
+   - Pada `GET /api/v1/plan/sessions/:id` (dan `sessions[]` dari `GET /api/v1/plan/current`), setiap item `session.segments[]` untuk sesi `strength` menyertakan field additive di samping `label`/`durationSec`/`zone`:
+     ```json
+     {
+       "label": "DB Goblet Squat",
+       "category": "lower",
+       "equipment": "dumbbell",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60,
+       "zone": "Z2",
+       "description": "Pegang 1 dumbbell di depan dada. Turun perlahan hingga paha sejajar lantai, jaga punggung netral untuk kekuatan quadriceps & stabilitas lutut."
+     }
+     ```
+   - **Aturan Rendering Klien Flutter (`SessionDetailScreen` & `PlanSessionSegment.fromJson`):** Membaca field additive secara defensif (*nullable*):
+     - Untuk sesi lari (`sets`/`reps`/`description` bernilai `null`), kartu `STRUKTUR SEGMEN` tetap merender baris ringkas `label` + `jarak · durasi · pace · zona`.
+     - Untuk sesi `strength` (atau segmen yang memiliki `sets`/`reps`/`description`), kartu merender header gerakan (`label` + badge kategori/alat `Dumbbell` atau `Bodyweight`), metadata `sets × reps` + `istirahat X dtk` / `durasi`, dan sub-teks `description` penjelasan teknik & fokus otot di bawahnya.
 
 ---
 

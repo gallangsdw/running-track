@@ -291,6 +291,378 @@ function assignWeekSessionTypes(
   return result;
 }
 
+export type StrengthTemplateVariant = 'A' | 'B' | 'C' | 'D';
+
+export function buildStrengthSessionTemplate(
+  variant: StrengthTemplateVariant,
+  lthr: number,
+): Omit<GeneratedPlannedSession, 'scheduledDate' | 'phase' | 'sessionType'> {
+  const targetHrMin = Math.round(lthr * 0.6);
+  const targetHrMax = Math.round(lthr * 0.8);
+  const estimateLoad = (durSec: number, factor: number): number =>
+    Math.round((durSec / 3600) * factor * 100) / 100;
+
+  const warmupSegment: PlanSessionSegment = {
+    label: "Pemanasan Mobilitas 5'",
+    durationSec: 300,
+    zone: 'Z1',
+    category: 'warmup',
+    equipment: 'bodyweight',
+    description:
+      'Leg swing depan-samping, hip circle, dan ankle mobility untuk menyiapkan sendi pinggul, lutut, serta pergelangan kaki.',
+  };
+
+  const cooldownSegment: PlanSessionSegment = {
+    label: "Pendinginan 5'",
+    durationSec: 300,
+    zone: 'Z1',
+    category: 'cooldown',
+    equipment: 'bodyweight',
+    description:
+      'Peregangan statis ringan hamstring, betis, hip flexor, dan bahu sambil menurunkan detak jantung perlahan.',
+  };
+
+  if (variant === 'A') {
+    const durSec = 2400;
+    return {
+      title: 'Strength A — Lower Body & Upper Push',
+      targetDistanceM: null,
+      targetDurationSec: durSec,
+      targetPaceMinSec: null,
+      targetPaceMaxSec: null,
+      targetHrMin,
+      targetHrMax,
+      targetLoad: estimateLoad(durSec, 0.45),
+      segments: [
+        warmupSegment,
+        {
+          label: 'DB Goblet Squat',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10',
+          restSec: 60,
+          description:
+            'Pegang 1 dumbbell di depan dada, turunkan pinggul sejajar lutut dengan punggung netral untuk menguatkan quadriceps dan glutes.',
+        },
+        {
+          label: 'DB Romanian Deadlift',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10',
+          restSec: 60,
+          description:
+            'Engsel pinggul ke belakang sambil menjaga lutut sedikit menekuk; fokus kekuatan hamstring dan glutes saat mendorong pinggul ke depan.',
+        },
+        {
+          label: 'DB Reverse Lunge',
+          zone: 'Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '8/kaki',
+          restSec: 60,
+          description:
+            'Langkahkan satu kaki ke belakang sambil memegang dumbbell di samping tubuh; melatih stabilitas unilateral saat fase menapak.',
+        },
+        {
+          label: 'Single-Leg DB Calf Raise',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '12/kaki',
+          restSec: 45,
+          description:
+            'Angkat tumit perlahan dengan satu kaki dan kontrol fase turun 2 detik untuk ketahanan betis serta tendon Achilles.',
+        },
+        {
+          label: 'DB Floor Press / Push-Up',
+          zone: 'Z1-Z2',
+          category: 'upper_push',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10-12',
+          restSec: 60,
+          description:
+            'Dorong dumbbell dari posisi siku menyentuh lantai (atau push-up terkontrol) guna menjaga kekuatan dada, bahu depan, dan ayunan lengan.',
+        },
+        {
+          label: 'DB Overhead Shoulder Press',
+          zone: 'Z1-Z2',
+          category: 'upper_push',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10',
+          restSec: 60,
+          description:
+            'Dorong dumbbell lurus ke atas kepala tanpa melengkungkan punggung bawah; menguatkan deltoid dan stabilitas bahu.',
+        },
+        {
+          label: 'Dead Bug',
+          zone: 'Z1',
+          category: 'core',
+          equipment: 'bodyweight',
+          sets: 2,
+          reps: '12',
+          restSec: 45,
+          description:
+            'Berbaring telentang dengan punggung bawah menempel di lantai, turunkan lengan dan kaki berlawanan secara bergantian untuk kontrol panggul.',
+        },
+        cooldownSegment,
+      ],
+      notes:
+        'Fokus kekuatan tungkai dasar & dorong upper body; sisakan 2–3 repetisi cadangan (RIR 2–3).',
+    };
+  }
+
+  if (variant === 'B') {
+    const durSec = 2400;
+    return {
+      title: 'Strength B — Posterior Chain, Upper Pull & Core',
+      targetDistanceM: null,
+      targetDurationSec: durSec,
+      targetPaceMinSec: null,
+      targetPaceMaxSec: null,
+      targetHrMin,
+      targetHrMax,
+      targetLoad: estimateLoad(durSec, 0.45),
+      segments: [
+        warmupSegment,
+        {
+          label: 'Single-Leg DB RDL',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '8/kaki',
+          restSec: 60,
+          description:
+            'Bertumpu pada satu kaki dengan panggul sejajar, turunkan dumbbell ke arah tulang kering untuk melatih keseimbangan dan rantai posterior.',
+        },
+        {
+          label: 'DB Glute Bridge',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '12',
+          restSec: 60,
+          description:
+            'Letakkan dumbbell di atas lipatan pinggul lalu dorong tumit ke lantai hingga pinggul lurus, mengaktifkan gluteus maximus tanpa membebani punggung.',
+        },
+        {
+          label: 'DB Lateral Lunge / Step-Up',
+          zone: 'Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '8/kaki',
+          restSec: 60,
+          description:
+            'Melangkah ke samping atau naik ke bangku rendah dengan kontrol lutut agar stabilitas lateral pinggul tetap terjaga.',
+        },
+        {
+          label: 'DB Bent-Over Row',
+          zone: 'Z1-Z2',
+          category: 'upper_pull',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10-12',
+          restSec: 60,
+          description:
+            'Condongkan badan 45 derajat dengan punggung rata, tarik dumbbell ke arah pinggul untuk menguatkan otot punggung atas dan postur tegak.',
+        },
+        {
+          label: 'DB Hammer Curl / Rear Delt Fly',
+          zone: 'Z1',
+          category: 'upper_pull',
+          equipment: 'dumbbell',
+          sets: 2,
+          reps: '12',
+          restSec: 45,
+          description:
+            'Kombinasikan tarikan lengan netral dan bukaan bahu belakang ringan untuk mencegah bahu membungkuk saat kelelahan di akhir lari.',
+        },
+        {
+          label: "DB Farmer's Carry",
+          zone: 'Z1-Z2',
+          category: 'core',
+          equipment: 'dumbbell',
+          sets: 2,
+          reps: '35"',
+          restSec: 45,
+          description:
+            'Berjalan tegak membawa sepasang dumbbell di kedua sisi sambil mengunci core dan bahu; melatih kekuatan grip serta stabilitas anti-tilt.',
+        },
+        {
+          label: 'Side Plank',
+          zone: 'Z1',
+          category: 'core',
+          equipment: 'bodyweight',
+          sets: 2,
+          reps: '30"/sisi',
+          restSec: 45,
+          description:
+            'Tahan garis lurus tubuh di atas lengan bawah untuk menguatkan obliques dan gluteus medius pencegah drop pinggul.',
+        },
+        cooldownSegment,
+      ],
+      notes:
+        'Fokus rantai posterior, postur punggung & stabilitas core; jaga tempo terkontrol dan RIR 2–3.',
+    };
+  }
+
+  if (variant === 'C') {
+    const durSec = 2100;
+    return {
+      title: 'Strength C — Full-Body Runner Power & Posture',
+      targetDistanceM: null,
+      targetDurationSec: durSec,
+      targetPaceMinSec: null,
+      targetPaceMaxSec: null,
+      targetHrMin,
+      targetHrMax,
+      targetLoad: estimateLoad(durSec, 0.45),
+      segments: [
+        warmupSegment,
+        {
+          label: 'Light DB Squat-to-Press',
+          zone: 'Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '8',
+          restSec: 60,
+          description:
+            'Turun ke squat dangkal lalu dorong dumbbell ke atas dengan cepat namun terkontrol untuk koordinasi power tungkai dan tubuh atas.',
+        },
+        {
+          label: 'DB Split Squat',
+          zone: 'Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '8/kaki',
+          restSec: 60,
+          description:
+            'Posisi split statis dengan penurunan vertikal terkontrol guna menjaga kekuatan paha tanpa memicu DOMS berlebih menjelang race.',
+        },
+        {
+          label: 'Single-Arm DB Row',
+          zone: 'Z1-Z2',
+          category: 'upper_pull',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '10/sisi',
+          restSec: 60,
+          description:
+            'Tarik dumbbell satu tangan dengan torso stabil anti-rotasi untuk menjaga kekuatan punggung dan efisiensi ayunan lengan.',
+        },
+        {
+          label: 'DB Calf Raise',
+          zone: 'Z1-Z2',
+          category: 'lower',
+          equipment: 'dumbbell',
+          sets: 3,
+          reps: '12',
+          restSec: 45,
+          description:
+            'Dorong kedua tumit ke atas dengan beban dumbbell ringan untuk menjaga elastisitas dan kekakuan pegas betis.',
+        },
+        {
+          label: 'Plank Shoulder Tap',
+          zone: 'Z1-Z2',
+          category: 'core',
+          equipment: 'bodyweight',
+          sets: 3,
+          reps: '12',
+          restSec: 45,
+          description:
+            'Dari posisi high plank, sentuh bahu berlawanan bergantian tanpa menggoyangkan pinggul untuk mengunci stabilitas torso.',
+        },
+        cooldownSegment,
+      ],
+      notes:
+        'Fase Peak: beban moderat-ringan, eksekusi eksplosif rapi tanpa kelelahan otot berat (RIR 3).',
+    };
+  }
+
+  // Variant D — Deload Mobility & Light Full-Body
+  const durSec = 1800;
+  return {
+    title: 'Strength D — Deload Mobility & Light Full-Body',
+    targetDistanceM: null,
+    targetDurationSec: durSec,
+    targetPaceMinSec: null,
+    targetPaceMaxSec: null,
+    targetHrMin,
+    targetHrMax,
+    targetLoad: estimateLoad(durSec, 0.45),
+    segments: [
+      warmupSegment,
+      {
+        label: 'Glute Bridge',
+        zone: 'Z1',
+        category: 'lower',
+        equipment: 'bodyweight',
+        sets: 2,
+        reps: '12',
+        restSec: 45,
+        description:
+          'Aktivasi glutes tanpa beban tambahan sambil menahan puncak gerakan 1 detik untuk menjaga pola ekstensi pinggul.',
+      },
+      {
+        label: 'Eccentric Calf Raise',
+        zone: 'Z1',
+        category: 'lower',
+        equipment: 'bodyweight',
+        sets: 2,
+        reps: '12',
+        restSec: 45,
+        description:
+          'Naik dengan dua kaki dan turunkan tumit perlahan 3 detik untuk pemulihan jaringan betis dan tendon Achilles.',
+      },
+      {
+        label: 'Light DB Row & Shoulder Press',
+        zone: 'Z1',
+        category: 'upper_pull',
+        equipment: 'dumbbell',
+        sets: 2,
+        reps: '10',
+        restSec: 60,
+        description:
+          'Kombinasi tarikan punggung dan dorongan bahu dengan dumbbell ringan guna menjaga mobilitas sendi bahu dan postur lari.',
+      },
+      {
+        label: 'Dead Bug',
+        zone: 'Z1',
+        category: 'core',
+        equipment: 'bodyweight',
+        sets: 2,
+        reps: '10',
+        restSec: 45,
+        description:
+          'Gerakan core ringan dengan napas teratur untuk menjaga koordinasi lumbopelvic selama minggu deload.',
+      },
+      {
+        label: "Pendinginan & Hip Mobility 5'",
+        durationSec: 300,
+        zone: 'Z1',
+        category: 'cooldown',
+        equipment: 'bodyweight',
+        description:
+          'Kombinasi 90/90 hip switch, peregangan hip flexor, dan calf stretch untuk mempercepat pemulihan minggu deload.',
+      },
+    ],
+    notes:
+      'Minggu Deload: fokus aktivasi ringan, mobilitas pinggul & pergelangan kaki tanpa mengejar beban berat.',
+  };
+}
+
 function buildSessionDetails(
   sessionType: SessionType,
   phase: BlockPhase,
@@ -302,6 +674,7 @@ function buildSessionDetails(
   eventName: string,
   targetTimeSec?: number | null,
   isDeload?: boolean,
+  strengthOrdinal?: 0 | 1,
 ): Omit<GeneratedPlannedSession, 'scheduledDate' | 'phase' | 'sessionType'> {
   const estimateDuration = (distM: number, paceSec: number): number =>
     Math.max(600, Math.round((distM / 1000) * paceSec));
@@ -325,30 +698,14 @@ function buildSessionDetails(
   }
 
   if (sessionType === 'strength') {
-    const durSec = isDeload ? 1800 : 2400;
-    return {
-      title: isDeload
-        ? 'Strength & Mobility (Ringan)'
-        : 'Strength Training Pelari',
-      targetDistanceM: null,
-      targetDurationSec: durSec,
-      targetPaceMinSec: null,
-      targetPaceMaxSec: null,
-      targetHrMin: Math.round(lthr * 0.6),
-      targetHrMax: Math.round(lthr * 0.8),
-      targetLoad: estimateLoad(durSec, 0.45),
-      segments: [
-        { label: 'Pemanasan Mobilitas 5\'', durationSec: 300, zone: 'Z1' },
-        {
-          label: 'Latihan Kekuatan Tungkai & Core',
-          durationSec: durSec - 600,
-          zone: 'Z1-Z3',
-        },
-        { label: 'Pendinginan 5\'', durationSec: 300, zone: 'Z1' },
-      ],
-      notes:
-        'Fokus single-leg stability, glutes, calf, dan core; sisakan 2–3 repetisi cadangan (RIR).',
-    };
+    const variant: StrengthTemplateVariant = isDeload
+      ? 'D'
+      : phase === 'peak'
+        ? 'C'
+        : strengthOrdinal === 1
+          ? 'B'
+          : 'A';
+    return buildStrengthSessionTemplate(variant, lthr);
   }
 
   if (sessionType === 'race') {
@@ -718,6 +1075,7 @@ export function generateTrainingBlock(
       : weekDistanceM;
 
     let runIdx = 0;
+    let strengthOrdinal = 0;
     let actualWeekDistanceM = 0;
     for (const slot of assigned) {
       let sessionDistM = 0;
@@ -737,6 +1095,16 @@ export function generateTrainingBlock(
       }
       actualWeekDistanceM += sessionDistM;
 
+      const currentStrengthOrdinal: 0 | 1 | undefined =
+        slot.type === 'strength'
+          ? strengthOrdinal === 0
+            ? 0
+            : 1
+          : undefined;
+      if (slot.type === 'strength') {
+        strengthOrdinal += 1;
+      }
+
       const details = buildSessionDetails(
         slot.type,
         phase,
@@ -748,6 +1116,7 @@ export function generateTrainingBlock(
         input.eventName,
         input.targetTimeSec,
         isDeload,
+        currentStrengthOrdinal,
       );
 
       sessions.push({

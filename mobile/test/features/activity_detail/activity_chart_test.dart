@@ -8,6 +8,7 @@ import 'package:running_track/features/activity_detail/presentation/widgets/acti
 import 'package:running_track/features/activity_detail/presentation/widgets/activity_route_map.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/chart_series.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/lap_table_card.dart';
+import 'package:running_track/features/activity_detail/presentation/widgets/technical_details_section.dart';
 import 'package:running_track/features/activity_detail/presentation/widgets/why_impact_sheet.dart';
 import 'package:running_track/features/home/domain/home_models.dart';
 
@@ -326,5 +327,83 @@ void main() {
     expect(find.text('HR Drift'), findsOneWidget);
     expect(find.text('HIGH'), findsOneWidget);
     expect(find.text('WARN'), findsOneWidget);
+  });
+
+  testWidgets('ActivityInteractiveChart mode Strength hanya menampilkan grafik DETAK JANTUNG tanpa PACE dan ELEVASI', (
+    WidgetTester tester,
+  ) async {
+    final activeIndex = ValueNotifier<int?>(null);
+    addTearDown(activeIndex.dispose);
+
+    final stream = _buildDenseStream(totalSec: 1200, stepSec: 30);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ActivityInteractiveChart(
+              stream: stream,
+              activeIndex: activeIndex,
+              isStrength: true,
+              avgHr: 124,
+              maxHr: 148,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('DETAK JANTUNG'), findsOneWidget);
+    expect(find.text('PACE'), findsNothing);
+    expect(find.text('ELEVASI'), findsNothing);
+    expect(find.byIcon(Icons.open_in_full_rounded), findsNothing);
+  });
+
+  testWidgets('TechnicalDetailsSection mode Strength menampilkan 5 metrik HR & durasi serta 2 istilah', (
+    WidgetTester tester,
+  ) async {
+    final detail = ActivityDetail(
+      id: 'act-str-1',
+      sportType: 'Strength',
+      title: 'Strength A',
+      startedAt: DateTime(2026, 12, 20, 7, 0),
+      distanceM: 0,
+      elapsedSec: 2520,
+      movingSec: 2400,
+      avgHr: 122,
+      maxHr: 146,
+      hrtss: 38,
+      isEstimated: false,
+      pbBadges: const [],
+      laps: const [],
+      gears: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TechnicalDetailsSection(detail: detail),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Detail teknis · 5 metrik'), findsOneWidget);
+    expect(find.text('Penjelasan · 2 istilah'), findsOneWidget);
+
+    await tester.tap(find.text('Detail teknis · 5 metrik'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Durasi Aktif'), findsOneWidget);
+    expect(find.text('Total Waktu'), findsOneWidget);
+    expect(find.text('HR Rata-rata'), findsOneWidget);
+    expect(find.text('HR Maks'), findsOneWidget);
+    expect(find.text('hrTSS'), findsOneWidget);
+    expect(find.text('GAP'), findsNothing);
+    expect(find.text('NGP'), findsNothing);
+    expect(find.text('Avg Cadence'), findsNothing);
   });
 }

@@ -124,13 +124,14 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     final t = context.tokens;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final detail = _detail;
+    final isStrength = detail?.isStrength == true;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
           detail != null
               ? '${formatDateShort(detail.startedAt)} · ${detail.displayRunType}'
-              : 'Detail Lari',
+              : 'Detail Aktivitas',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         actions: [
@@ -188,8 +189,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         const SizedBox(height: 12),
                       ],
 
-                      // 3. Peta Rute tersinkron scrubber
-                      if (_stream != null) ...[
+                      // 3. Peta Rute tersinkron scrubber (khusus lari)
+                      if (_stream != null && !isStrength) ...[
                         ActivityRouteMap(
                           stream: _stream!,
                           activeIndex: _activeIndex,
@@ -198,19 +199,30 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         const SizedBox(height: 12),
                       ],
 
-                      // 4. Kartu Dampak (di bawah peta)
+                      // 4. Sesi Rencana Tertaut (jika ada)
+                      if (detail != null && detail.plannedSession != null) ...[
+                        _LinkedPlannedSessionCard(
+                          plannedSession: detail.plannedSession!,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // 5. Kartu Dampak (di bawah peta)
                       if (detail != null && detail.impactAnalysis != null) ...[
                         _ImpactSummaryCard(detail: detail),
                         const SizedBox(height: 18),
                       ],
 
-                      // 5. 3 Panel Grafik Terpisah
+                      // 6. Grafik (3 panel untuk lari, hanya Detak Jantung untuk strength)
                       if (_stream != null) ...[
-                        _SectionLabel('GRAFIK'),
+                        _SectionLabel(
+                          isStrength ? 'GRAFIK DETAK JANTUNG' : 'GRAFIK',
+                        ),
                         const SizedBox(height: 8),
                         ActivityInteractiveChart(
                           stream: _stream!,
                           activeIndex: _activeIndex,
+                          isStrength: isStrength,
                           activityTitle: detail != null
                               ? '${formatDateShort(detail.startedAt)} · ${detail.displayRunType}'
                               : null,
@@ -230,7 +242,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                       ],
 
                       if (detail != null) ...[
-                        // 6. Distribusi Zona (Bar 1 Baris)
+                        // 7. Distribusi Zona (Bar 1 Baris)
                         _SectionLabel('DISTRIBUSI ZONA'),
                         const SizedBox(height: 8),
                         ZoneDistributionCard(
@@ -241,8 +253,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               context.push('/onboarding/zones'),
                         ),
 
-                        // 7. Tabel Lap / Split (5 lap pertama + lipat sisanya)
-                        if (detail.laps.isNotEmpty) ...[
+                        // 8. Tabel Lap / Split (5 lap pertama + lipat sisanya, khusus lari)
+                        if (detail.laps.isNotEmpty && !isStrength) ...[
                           const SizedBox(height: 18),
                           _SectionLabel('LAP / SPLIT'),
                           const SizedBox(height: 8),
@@ -409,34 +421,124 @@ class _SecondaryMetricsStrip extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
-          children: [
-            Expanded(
-              child: _StripItem(
-                value: formatDurationClock(detail.movingSec),
-                label: 'Waktu',
-              ),
-            ),
-            Expanded(
-              child: _StripItem(
-                value: hrText,
-                label: 'HR rata / maks',
-                valueColor: detail.avgHr != null ? t.hr : t.muted,
-              ),
-            ),
-            Expanded(
-              child: _StripItem(
-                value: formatElevation(detail.elevGainM),
-                label: 'Elevasi',
-              ),
-            ),
-            Expanded(
-              child: _StripItem(
-                value: detail.avgCadence != null ? '${detail.avgCadence}' : '—',
-                label: 'Cadence',
-              ),
-            ),
-          ],
+          children: detail.isStrength
+              ? [
+                  Expanded(
+                    child: _StripItem(
+                      value: formatDurationClock(detail.movingSec),
+                      label: 'Waktu Aktif',
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: formatDurationClock(detail.elapsedSec),
+                      label: 'Total Durasi',
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: hrText,
+                      label: 'HR rata / maks',
+                      valueColor: detail.avgHr != null ? t.hr : t.muted,
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: detail.hrtss != null
+                          ? detail.hrtss!.round().toString()
+                          : '—',
+                      label: 'Beban (hrTSS)',
+                      valueColor: detail.hrtss != null ? t.fatigue : t.muted,
+                    ),
+                  ),
+                ]
+              : [
+                  Expanded(
+                    child: _StripItem(
+                      value: formatDurationClock(detail.movingSec),
+                      label: 'Waktu',
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: hrText,
+                      label: 'HR rata / maks',
+                      valueColor: detail.avgHr != null ? t.hr : t.muted,
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: formatElevation(detail.elevGainM),
+                      label: 'Elevasi',
+                    ),
+                  ),
+                  Expanded(
+                    child: _StripItem(
+                      value: detail.avgCadence != null
+                          ? '${detail.avgCadence}'
+                          : '—',
+                      label: 'Cadence',
+                    ),
+                  ),
+                ],
         ),
+      ),
+    );
+  }
+}
+
+class _LinkedPlannedSessionCard extends StatelessWidget {
+  const _LinkedPlannedSessionCard({required this.plannedSession});
+
+  final PlannedSessionSummary plannedSession;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final isStrength = plannedSession.sessionType == 'strength';
+    final subParts = <String>[
+      if (!isStrength && plannedSession.targetDistanceM != null)
+        formatDistanceKm(plannedSession.targetDistanceM, decimals: 1),
+      if (plannedSession.targetDurationSec != null)
+        formatDuration(plannedSession.targetDurationSec),
+      if (plannedSession.targetHrMin != null &&
+          plannedSession.targetHrMax != null)
+        '${plannedSession.targetHrMin}–${plannedSession.targetHrMax} bpm',
+    ];
+
+    return Card(
+      child: ListTile(
+        onTap: () => context.push('/plan/sessions/${plannedSession.id}'),
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: (isStrength ? t.fatigue : t.pace).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            isStrength
+                ? Icons.fitness_center_rounded
+                : Icons.directions_run_rounded,
+            size: 18,
+            color: isStrength ? t.fatigue : t.pace,
+          ),
+        ),
+        title: Text(
+          plannedSession.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          subParts.isNotEmpty
+              ? 'Sesi Rencana · ${subParts.join(' · ')}'
+              : 'Lihat detail sesi rencana',
+          style: AppTheme.tabularNums(
+            TextStyle(color: t.muted, fontSize: 12),
+          ),
+        ),
+        trailing: Icon(Icons.chevron_right, color: t.muted),
       ),
     );
   }

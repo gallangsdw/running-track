@@ -13,6 +13,7 @@ class ActivityInteractiveChart extends StatefulWidget {
   const ActivityInteractiveChart({
     required this.stream,
     required this.activeIndex,
+    this.isStrength = false,
     this.activityTitle,
     this.avgPaceSec,
     this.avgHr,
@@ -27,6 +28,7 @@ class ActivityInteractiveChart extends StatefulWidget {
 
   final ActivityStream stream;
   final ValueNotifier<int?> activeIndex;
+  final bool isStrength;
   final String? activityTitle;
   final int? avgPaceSec;
   final int? avgHr;
@@ -184,6 +186,68 @@ class _ActivityInteractiveChartState extends State<ActivityInteractiveChart> {
             widget.driftAnnotation?.note != null
         ? '▲ Anotasi drift: ${widget.driftAnnotation!.note}${bucketNote != null ? ' · $bucketNote' : ''} · Geser grafik atau ketuk ⤢ untuk detail horizontal'
         : '${bucketNote != null ? '$bucketNote · ' : ''}Geser grafik untuk melihat angka, peta & haptic · Ketuk ⤢ untuk detail Pace & HR';
+
+    if (widget.isStrength) {
+      if (!_prepared.hasHr) {
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.monitor_heart_outlined, color: t.muted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Data grafik detak jantung tidak tersedia untuk sesi strength ini.',
+                    style: TextStyle(color: t.muted, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ChartPanelCard(
+            title: 'DETAK JANTUNG',
+            titleColor: t.hr,
+            summary: hrSummary,
+            legends: [
+              (color: t.hr, label: 'HR'),
+            ],
+            height: _panelHeight,
+            onScrub: _updateIndexFromLocalX,
+            onClear: () {
+              widget.activeIndex.value = null;
+              _lastHapticBoundary = null;
+            },
+            onExpand: null,
+            staticPainter: _StaticPanelPainter(
+              kind: _PanelKind.hr,
+              series: _prepared,
+              tokens: t,
+              padding: _padding,
+              showElevationBackdrop: false,
+            ),
+            overlayPainter: _PanelScrubberOverlayPainter(
+              kind: _PanelKind.hr,
+              activeIndex: widget.activeIndex,
+              series: _prepared,
+              tokens: t,
+              padding: _padding,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Geser grafik untuk melihat detak jantung per waktu',
+            style: TextStyle(color: t.muted, fontSize: 11, height: 1.4),
+          ),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,6 +513,7 @@ class _StaticPanelPainter extends CustomPainter {
     required this.tokens,
     required this.padding,
     this.driftLabel = 'drift',
+    this.showElevationBackdrop = true,
   });
 
   final _PanelKind kind;
@@ -456,6 +521,7 @@ class _StaticPanelPainter extends CustomPainter {
   final AppColorTokens tokens;
   final EdgeInsets padding;
   final String driftLabel;
+  final bool showElevationBackdrop;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -481,13 +547,15 @@ class _StaticPanelPainter extends CustomPainter {
     _drawYAxisLabels(canvas, plotRect);
     _drawXAxisLabels(canvas, plotRect);
 
-    drawElevationBackdrop(
-      canvas,
-      plotRect,
-      series,
-      tokens,
-      isPrimary: kind == _PanelKind.elev,
-    );
+    if (showElevationBackdrop) {
+      drawElevationBackdrop(
+        canvas,
+        plotRect,
+        series,
+        tokens,
+        isPrimary: kind == _PanelKind.elev,
+      );
+    }
 
     if (kind == _PanelKind.pace) {
       if (series.targetPaceMinSec != null) {
@@ -650,7 +718,8 @@ class _StaticPanelPainter extends CustomPainter {
     return oldDelegate.kind != kind ||
         oldDelegate.series != series ||
         oldDelegate.tokens != tokens ||
-        oldDelegate.driftLabel != driftLabel;
+        oldDelegate.driftLabel != driftLabel ||
+        oldDelegate.showElevationBackdrop != showElevationBackdrop;
   }
 }
 
